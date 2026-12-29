@@ -1,0 +1,294 @@
+\section{Decomposition under RoPE}
+\label{sec:app-rope}
+
+This section uses the notation of \cref{sec:rope}: the matrix $A^f$ of a plane, its symbolic factors $w_i^f$ and its phases $\zeta_j^f$.
+
+\subsection{Statistics of a Plane}
+\label{sec:app-statistics}
+
+\begin{table}[!htbp]
+  \caption{Statistics of a plane.}
+  \label{tab:statistics}
+  \vskip 0.1in
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    Statistic & Symbolic factors $w_i^f$ & Phases $\zeta_j^f$ \\
+    \midrule
+    Center of mass & $\tilde{w}^f := \EE_i[w_i^f]$ & $\tilde{\zeta}^f := \EE_j[\zeta_j^f]$ \\
+    Deviation & $\dev{w}_i^f := w_i^f - \tilde{w}^f$ & $\dev{\zeta}_j^f := \zeta_j^f - \tilde{\zeta}^f$ \\
+    Variance & $\sigma_{w,f}^2 := \EE_i[\abs{\dev{w}_i^f}^2]$ & $\sigma_{\zeta,f}^2 := \EE_j[\abs{\dev{\zeta}_j^f}^2]$ \\
+    Pseudovariance & $\gamma_w^f := \EE_i[(\dev{w}_i^f)^2]$ & $\gamma_\zeta^f := \EE_j[(\dev{\zeta}_j^f)^2]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The variance measures the spread of a cloud of points and the pseudovariance its shape and orientation. By the triangle inequality, the modulus of the latter is at most the former.
+
+\begin{proposition}[pseudovariance and PCA]
+  \label{prop:pseudovariance-pca}
+  Let $z$ be a complex random variable with mean 0, variance $\sigma^2 \in \RR$ and pseudovariance $\gamma \in \CC$. Seen as a random vector of $\RR^2$, $z$ has its principal components at the angles $\frac{\arg(\gamma)}{2}$ and $\frac{\arg(\gamma)}{2} + \frac{\pi}{2}$, with variances $\frac{\sigma^2 + \abs{\gamma}}{2}$ and $\frac{\sigma^2 - \abs{\gamma}}{2}$. In particular, if $\gamma = 0$, every direction is principal and, if $\sigma^2 > 0$, the quotient $\frac{\abs{\gamma}}{\sigma^2} \in [0, 1]$ indicates how elongated the ellipse of principal components is (0 in a circle and 1 in a segment).
+\end{proposition}
+
+Since the phases have modulus 1,
+\begin{equation}
+  \abs{\tilde{w}^f}^2 + \sigma_{w,f}^2 = \EE_i[\abs{w_i^f}^2], \quad \abs{\tilde{\zeta}^f}^2 + \sigma_{\zeta,f}^2 = 1.
+  \label{eq:budget}
+\end{equation}
+The first sum is the budget of the plane. It does not depend on the rotation and, since $\abs{A^f_{ij}} \leq \abs{w_i^f}$, it bounds the variances of the components:
+\begin{equation}
+  (\mu^f)^2 + \Var_j(p_j^f) + \Var_i(s_i^f) + \Var_{i,j}(\epsilon_{ij}^f) = \EE_{i,j}[(A^f_{ij})^2] \leq \EE_i[\abs{w_i^f}^2].
+  \label{eq:budget-bound}
+\end{equation}
+
+\begin{definition}[normalized Dirichlet kernel]
+  \label{def:dirichlet-kernel}
+  For $N \in \NN$, $\delta_N : (-2\pi, 2\pi) \to \RR$ is given by $\delta_N(\theta) := \frac{\sin(N \theta / 2)}{N \sin(\theta / 2)}$ if $\theta \neq 0$ and $\delta_N(0) := 1$.
+\end{definition}
+
+\begin{proposition}[properties of the Dirichlet kernel]
+  \label{prop:dirichlet}
+  Let $N \geq 2$ be an integer.
+  \begin{enumerate}
+    \item \textbf{Parity.} $\delta_N(-\theta) = \delta_N(\theta)$ for all $\theta \in (-2\pi, 2\pi)$.
+    \item \textbf{Bounds.} $\abs{\delta_N(\theta)} \leq 1$, with equality only at $\theta = 0$, and $\abs{\delta_N(\theta)} \leq \frac{1}{N \abs{\sin(\theta / 2)}}$ if $\theta \neq 0$.
+    \item \textbf{Zeros.} $\delta_N(\theta) = 0$ if and only if $\theta = \frac{2\pi m}{N}$ for some $m \in \ZZ$ with $0 < \abs{m} < N$.
+    \item \textbf{Turns.} For $0 < \abs{\theta} < 2\pi$ and $v_N(\theta) := \frac{N\theta}{2\pi}$,
+    \begin{equation*}
+      \delta_N(\theta) = \frac{\theta / 2}{\sin(\theta / 2)} \cdot \frac{\sin(\pi v_N(\theta))}{\pi v_N(\theta)},
+    \end{equation*}
+    where the first factor depends only on $\theta$, grows with $\abs{\theta}$, tends to 1 as $\theta \to 0$ and is at most 1.05 if $\abs{\theta} \leq 1$. In particular, $\delta_N(\frac{2\pi v}{N}) \to \frac{\sin(\pi v)}{\pi v}$ as $N \to \infty$ for all $v \neq 0$.
+  \end{enumerate}
+\end{proposition}
+
+\begin{proposition}[phase moments]
+  \label{prop:phase-moments}
+  For $\theta \in (-2\pi, 2\pi)$, $\EE_j[e^{\iu(T-j)\theta}] = e^{\iu T \theta / 2} \delta_{T-1}(\theta)$. In particular, for every plane $f \in [F]$:
+  \begin{enumerate}
+    \item \textbf{Center of mass.} $\tilde{\zeta}^f = e^{\iu T \theta_f / 2} \delta_{T-1}(\theta_f)$.
+    \item \textbf{Deviation.} $\dev{\zeta}_j^f = e^{\iu T \theta_f / 2} \bigl(e^{\iu (T/2 - j) \theta_f} - \delta_{T-1}(\theta_f)\bigr)$.
+    \item \textbf{Variance.} $\sigma_{\zeta,f}^2 = 1 - \delta_{T-1}(\theta_f)^2$.
+    \item \textbf{Pseudovariance.} $\gamma_\zeta^f = e^{\iu T \theta_f} \bigl(\delta_{T-1}(2\theta_f) - \delta_{T-1}(\theta_f)^2\bigr)$.
+  \end{enumerate}
+\end{proposition}
+
+These forms give the thresholds of \cref{sec:plane}. In the models $\theta_f \leq 1$, so $\delta_{T-1}(\theta_f) \approx \frac{\sin(\pi v)}{\pi v}$ with $v$ the turns of the plane, which falls below $\sqrt{0.9}$ at $v \approx 0.18$ and below $\sqrt{0.1}$ at $v \approx 0.74$, and does not exceed 0.22 again. The pseudovariance $\abs{\gamma_\zeta^f}$ is small in slow planes, where it is at most $\sigma_{\zeta,f}^2$, and in fast ones, where the phases cover the circle almost uniformly. Only in transition planes can it be large, with a maximum close to 0.42 (\cref{fig:phase-moments}).
+
+\subsection{Components of a Plane}
+\label{sec:app-plane-components}
+
+\begin{proposition}[closed forms per plane]
+  \label{prop:plane-closed-forms}
+  For every plane $f \in [F]$, the components of $A^f$ are
+  \begin{equation*}
+    \mu^f = \Real[\tilde{w}^f \tilde{\zeta}^f], \quad p_j^f = \Real[\tilde{w}^f \dev{\zeta}_j^f], \quad s_i^f = \Real[\dev{w}_i^f \tilde{\zeta}^f], \quad \epsilon_{ij}^f = \Real[\dev{w}_i^f \dev{\zeta}_j^f],
+  \end{equation*}
+  with variances
+  \begin{align*}
+    \Var_j(p_j^f) &= \tfrac{1}{2} \bigl(\abs{\tilde{w}^f}^2 \sigma_{\zeta,f}^2 + \Real[(\tilde{w}^f)^2 \gamma_\zeta^f]\bigr), \\
+    \Var_i(s_i^f) &= \tfrac{1}{2} \bigl(\sigma_{w,f}^2 \abs{\tilde{\zeta}^f}^2 + \Real[\gamma_w^f (\tilde{\zeta}^f)^2]\bigr), \\
+    \Var_{i,j}(\epsilon_{ij}^f) &= \tfrac{1}{2} \bigl(\sigma_{w,f}^2 \sigma_{\zeta,f}^2 + \Real[\gamma_w^f \gamma_\zeta^f]\bigr).
+  \end{align*}
+  In particular,
+  \begin{align*}
+    d(A^f, \cP)^2 &= \tfrac{1}{2} \bigl(\sigma_{w,f}^2 + \Real[\gamma_w^f \EE_j[(\zeta_j^f)^2]]\bigr), \\
+    d(A^f, \cS)^2 &= \tfrac{1}{2} \bigl(\EE_i[\abs{w_i^f}^2] \sigma_{\zeta,f}^2 + \Real[\EE_i[(w_i^f)^2] \gamma_\zeta^f]\bigr), \\
+    d(A^f, \cP + \cS)^2 &= \tfrac{1}{2} \bigl(\sigma_{w,f}^2 \sigma_{\zeta,f}^2 + \Real[\gamma_w^f \gamma_\zeta^f]\bigr).
+  \end{align*}
+\end{proposition}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.68]{01_measure/figures/phase_moments_real.pdf}
+  \caption{Phase statistics of \cref{prop:phase-moments} as a function of the frequency $\theta_f$, for two context lengths (rows).}
+  \label{fig:phase-moments}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{plane_parts.pdf}
+  \caption{\cref{prop:plane-closed-forms} in a synthetic example with $T - 1 = 12$. The top row shows the common part ($\tilde{\zeta}^f$) and the deviations ($\dev{\zeta}_j^f$) of the phases, and the left column those of the symbolic factors. Each cell is the real part of the product of its row and its column, and the four cells add up to $A^f$.}
+  \label{fig:plane-components}
+\end{figure}
+
+\cref{fig:plane-components} illustrates the result. \citet{han2025computation} split each key of a slow plane into its mean over the symbols and its deviation. The proposition gives an analogous split in every plane, with the mean phase $\tilde{\zeta}^f$ in place of 1, which makes the terms orthogonal. It also shows that the mean logit at position $j$, $\mu + p_j$, can only decay with the distance through the centers of mass $\tilde{w}^f$. With keys of mean 0 it does not decay, the counterpart for one input of a result of \citet{barbero2025round} for Gaussian queries and keys.
+
+\begin{corollary}[bounds for the variances]
+  \label{cor:plane-bounds}
+  For every plane $f \in [F]$:
+  \begin{enumerate}
+    \item \textbf{Bounds.}
+    \begin{equation*}
+      \Var_j(p_j^f) \leq \abs{\tilde{w}^f}^2 \sigma_{\zeta,f}^2, \quad \Var_i(s_i^f) \leq \sigma_{w,f}^2 \abs{\tilde{\zeta}^f}^2, \quad \Var_{i,j}(\epsilon_{ij}^f) \leq \sigma_{w,f}^2 \sigma_{\zeta,f}^2.
+    \end{equation*}
+    \item \textbf{Slack.} If these bounds are positive,
+    \begin{equation*}
+      \abs[\bigg]{\frac{\Var_j(p_j^f)}{\abs{\tilde{w}^f}^2 \sigma_{\zeta,f}^2} - \frac{1}{2}} \leq \frac{\abs{\gamma_\zeta^f}}{2\sigma_{\zeta,f}^2}, \quad
+      \abs[\bigg]{\frac{\Var_i(s_i^f)}{\sigma_{w,f}^2 \abs{\tilde{\zeta}^f}^2} - \frac{1}{2}} \leq \frac{\abs{\gamma_w^f}}{2\sigma_{w,f}^2}, \quad
+      \abs[\bigg]{\frac{\Var_{i,j}(\epsilon_{ij}^f)}{\sigma_{w,f}^2 \sigma_{\zeta,f}^2} - \frac{1}{2}} \leq \frac{\abs{\gamma_\zeta^f}}{2\sigma_{\zeta,f}^2}.
+    \end{equation*}
+  \end{enumerate}
+\end{corollary}
+
+In the models, the symbolic and interaction variances are half of their bounds in all planes, and the positional variance is half of its bound in fast planes and negligible in the rest (\cref{fig:plane-bounds}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.68]{01_measure/figures/plane_bounds_real.pdf}
+  \caption{\cref{cor:plane-bounds} in \code{Qwen2.5-7B} (a, b, c) and in the seven models (d, e), on \code{text}$(1024)$. (a, b, c) The bounds in a slow, a transition and a fast plane, averaged over the non-sink heads. Each panel is a square of area 1, divided in width into $\abs{\tilde{w}^f}^2$ and $\sigma_{w,f}^2$ relative to the budget and in height into $\abs{\tilde{\zeta}^f}^2$ and $\sigma_{\zeta,f}^2$, so the area of each cell is the bound of a component, and its solid part the measured variance. (d) Each variance relative to the budget and (e) relative to its bound, over the pairs $(h, f) \in \cH(D) \times [F]$, as a function of the frequency. In (e), the band of item 2 is shown only for the positional and interaction variances, since that of the symbolic one depends on $\gamma_w^f$.}
+  \label{fig:plane-bounds}
+\end{figure}
+
+\begin{proposition}[bounds for the distances and the positional ratio]
+  \label{prop:behavior-bounds}
+  For every plane $f \in [F]$:
+  \begin{enumerate}
+    \item \textbf{Distances.}
+    \begin{align*}
+      \abs[\big]{d(A^f, \cP)^2 - \tfrac{1}{2} \sigma_{w,f}^2} &\leq \tfrac{1}{2} \abs{\gamma_w^f}, & d(A^f, \cP)^2 &\leq \sigma_{w,f}^2, \\
+      \abs[\big]{d(A^f, \cS)^2 - \tfrac{1}{2} \EE_i[\abs{w_i^f}^2] \sigma_{\zeta,f}^2} &\leq \tfrac{1}{2} \EE_i[\abs{w_i^f}^2] \abs{\gamma_\zeta^f}, & d(A^f, \cS)^2 &\leq \EE_i[\abs{w_i^f}^2] \sigma_{\zeta,f}^2, \\
+      \abs[\big]{d(A^f, \cP + \cS)^2 - \tfrac{1}{2} \sigma_{w,f}^2 \sigma_{\zeta,f}^2} &\leq \tfrac{1}{2} \abs{\gamma_w^f} \abs{\gamma_\zeta^f}, & d(A^f, \cP + \cS)^2 &\leq \sigma_{w,f}^2 \sigma_{\zeta,f}^2.
+    \end{align*}
+    \item \textbf{Positional ratio.} If $A^f$ is not constant and $\sigma_{w,f}^2, \sigma_{\zeta,f}^2 > 0$, then
+    \begin{equation*}
+      \frac{\EE_i[\abs{w_i^f}^2] (\sigma_{\zeta,f}^2 - \abs{\gamma_\zeta^f})}{\EE_i[\abs{w_i^f}^2] (\sigma_{\zeta,f}^2 - \abs{\gamma_\zeta^f}) + \sigma_{w,f}^2 + \abs{\gamma_w^f}} \leq P_h^f \leq \frac{\EE_i[\abs{w_i^f}^2] (\sigma_{\zeta,f}^2 + \abs{\gamma_\zeta^f})}{\EE_i[\abs{w_i^f}^2] (\sigma_{\zeta,f}^2 + \abs{\gamma_\zeta^f}) + \sigma_{w,f}^2 - \abs{\gamma_w^f}}.
+    \end{equation*}
+  \end{enumerate}
+\end{proposition}
+
+If the pseudovariances are small, $P_h^f \approx \frac{\sigma_{\zeta,f}^2}{\sigma_{\zeta,f}^2 + \sigma_{w,f}^2 / \EE_i[\abs{w_i^f}^2]}$, the approximation of \cref{fig:plane-behavior}. In a slow plane whose keys do not lie on a line ($\sigma_{w,f}^2 > \abs{\gamma_w^f}$), the upper bound gives $P_h^f \leq \frac{2 \EE_i[\abs{w_i^f}^2] \sigma_{\zeta,f}^2}{\sigma_{w,f}^2 - \abs{\gamma_w^f}} \approx 0$. In any regime, a plane whose keys share no direction ($\tilde{w}^f = 0$) has no positional component, and one with equal keys ($\sigma_{w,f}^2 = 0$) has neither a symbolic nor an interaction component. In \cref{fig:plane-behavior}, the intervals use the largest possible value $\abs{\gamma_w^f} = \sigma_{w,f}^2$, since $\gamma_w^f$ is not measured.
+
+By \cref{cor:plane-bounds}, a high positional variance requires a fast plane and keys that share a direction, which explains why positional heads use the fast planes, as \citet{barbero2025round} observe.
+
+\cref{fig:plane-behavior} shows the distances, the ratio and the behavior of the measured planes.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{01_measure/figures/plane_behavior.pdf}
+  \caption{Behavior of the planes of the seven models on \code{text}$(1024)$, over the pairs of a non-sink head and a plane, as a function of the frequency. (a) Distances of $A^f$ to the symbolic, positional and additive matrices relative to the budget $\EE_i[\abs{w_i^f}^2]$, with the endpoints of the intervals of \cref{prop:behavior-bounds}. (b) $P_h^f$, the lower endpoint of its interval and its approximation from the variances alone. (c) Median coordinates of $b_h^f$, normalized to sum 1. Planes go from symbolic to positional and interaction as the frequency grows.}
+  \label{fig:plane-behavior}
+\end{figure}
+
+\citet{chen2024what} study the planes in which the two rows of $W_K$ are collinear, that is, in which the key moves along a line.
+
+\begin{corollary}[collinear symbolic factors]
+  \label{cor:collinear-factors}
+  If $k^f(x) = b^f + a_K(x) v_K^f$ for all $x$, with $b^f, v_K^f \in \CC$ and $a_K(x) \in \RR$, then, with $u^f := q^f \overline{v_K^f}$ and $\dev{a}_i := a_K(x_i) - \EE_t[a_K(x_t)]$,
+  \begin{equation*}
+    \dev{w}_i^f = \dev{a}_i u^f, \quad s_i^f + \epsilon_{ij}^f = \dev{a}_i \Real[u^f \zeta_j^f], \quad \abs{\gamma_w^f} = \sigma_{w,f}^2.
+  \end{equation*}
+\end{corollary}
+
+The part of the logit that varies between symbols is thus one profile over the positions, fixed by the weights, the query and the rotation, which each symbol only scales. Whether the plane is positional or of interaction still depends on $\abs{\tilde{w}^f}^2$ against $\sigma_{w,f}^2$ and on the spread of the phases.
+
+\subsection{Context Length}
+\label{sec:app-context-length}
+
+\begin{corollary}[dependence on the context length]
+  \label{cor:context-length}
+  Let $f \in [F]$ be a plane of frequency $\theta_f \in (0, \pi)$ with $\EE_i[\abs{w_i^f}^2] > 0$, and let $\Phi^f := \frac{d(A^f, \cS)^2}{\EE_i[\abs{w_i^f}^2]} \in [0, 1]$. Then $\abs{\Phi^f - \frac{1}{2} \sigma_{\zeta,f}^2} \leq \frac{1}{2} \abs{\gamma_\zeta^f}$. In particular:
+  \begin{enumerate}
+    \item \textbf{Short contexts.} $\Phi^f < \frac{\pi^2}{3} v_{T-1}(\theta_f)^2$.
+    \item \textbf{Long contexts.} $\Phi^f \to \frac{1}{2}$ as $T \to \infty$.
+  \end{enumerate}
+\end{corollary}
+
+The limit is $\frac{1}{2}$ and not 1 because the logit is a real part, which carries on average half of the energy of a rotating complex number. The bound has a geometric reading with $2 \times 2$ matrices. With $u_i := (\Real[w_i^f], -\Imag[w_i^f])^\top$ and $z_j := (\cos((T-j)\theta_f), \sin((T-j)\theta_f))^\top$, the logit of the plane is $A^f_{ij} = u_i^\top z_j$.
+
+\begin{proposition}[matrix form of the positional dependence]
+  \label{prop:trace-form}
+  For every plane $f \in [F]$, let $M^f := \EE_i[u_i u_i^\top] \in \cM_2(\RR)$ and $\Sigma^f := \EE_j[(z_j - \tilde{z})(z_j - \tilde{z})^\top] \in \cM_2(\RR)$, with $\tilde{z} := \EE_j[z_j]$. Then:
+  \begin{enumerate}
+    \item \textbf{Trace.} $d(A^f, \cS)^2 = \tr(M^f \Sigma^f)$, with $\tr(M^f) = \EE_i[\abs{w_i^f}^2]$ and $\tr(\Sigma^f) = \sigma_{\zeta,f}^2$.
+    \item \textbf{Spectrum of the phases.} The eigenvalues of $\Sigma^f$ are $\frac{1}{2} (\sigma_{\zeta,f}^2 \pm \abs{\gamma_\zeta^f})$.
+    \item \textbf{Band.} Consequently,
+    \begin{equation*}
+      \tfrac{1}{2} (\sigma_{\zeta,f}^2 - \abs{\gamma_\zeta^f}) \EE_i[\abs{w_i^f}^2] \leq d(A^f, \cS)^2 \leq \tfrac{1}{2} (\sigma_{\zeta,f}^2 + \abs{\gamma_\zeta^f}) \EE_i[\abs{w_i^f}^2].
+    \end{equation*}
+  \end{enumerate}
+\end{proposition}
+
+The matrix $M^f$ contains what the model learned, and $\Sigma^f$ what the rotation fixes. The orientation of the keys relative to that of the phases moves $d(A^f, \cS)^2$ only within the band, which is wide only in transition planes. \cref{fig:budget-share} shows how the budget moves from the symbolic to the positional component as the context grows. In the tasks with $N \in \{4096, 16384\}$, all the planes of the seven models satisfy the bound, up to numerical errors below $10^{-7}$. The fraction $\Phi^f(D)$ exceeds $\frac{1}{2}$ by more than 0.005 only in some planes with between 0.9 and 2.1 turns, where the band is wider. \citet{barbero2025round} prove that a single rotating plane cannot sustain the attention on a target in long contexts. Item 2 of \cref{cor:context-length} is the counterpart in the logits: as the context grows, every rotating plane becomes fast and half of its budget depends on the position.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{01_measure/figures/budget_share.pdf}
+  \caption{\cref{cor:context-length} in the measured planes. (a) Six planes of \code{Qwen2.5-7B} on \code{category}$(N)$, with $N \in \{4096, 16384\}$. Each bar splits the budget of the plane into its three variances and the rest (the squared constant and what is lost by taking the real part), so the positional and interaction parts add up to $\Phi^f(D)$. Below each bar, the interval in which the corollary predicts $\Phi^f$, computed only from $\theta_f$ and $T$. (b) $\Phi^f(D)$ of each plane against its turns over the context, on the tasks with $N \in \{4096, 16384\}$ of the seven models, with the interval of the corollary (shaded), the bound for short contexts (dashed) and the limit $\frac{1}{2}$ (dotted).}
+  \label{fig:budget-share}
+\end{figure}
+
+\textbf{Rescaling of Llama 3.} Let $\theta_f^0$ be the original frequencies and $T_\mathrm{orig}$ the context length of pretraining. The planes with less than $\omega_\mathrm{low}$ turns over $T_\mathrm{orig}$ positions use $\frac{\theta_f^0}{Z}$, those with more than $\omega_\mathrm{high}$ keep $\theta_f^0$, and in the rest the factor grows linearly with the turns from $\frac{1}{Z}$ to 1. The three Llama models use $T_\mathrm{orig} = 8192$, $\omega_\mathrm{low} = 1$ and $\omega_\mathrm{high} = 4$, with $Z = 8$ in \code{Llama-3.1-8B} and $Z = 32$ in the other two \citep{meta2024llamamodels}. Since the phase statistics depend almost only on the turns, a plane with frequency $\frac{\theta_f}{Z}$ over $Z(T-1)$ positions has those of $\theta_f$ over $T - 1$ positions, up to errors of order $\theta_f$. Dividing the frequency of a slow plane thus preserves, for the same keys, its components in a context $Z$ times longer. Fast planes do not need it: in contexts of thousands of tokens, a plane with at least one turn has $\Phi^f \in [0.43, 0.55]$, and one with at least four, $\Phi^f \in [0.48, 0.52]$, so a longer context barely changes them.
+
+\subsection{Aggregation over Planes}
+\label{sec:app-aggregation}
+
+In the limits of this section, the number of planes $F$ and the frequencies $\theta_f \in (0, \pi)$ are fixed as $T \to \infty$.
+
+\begin{proposition}[aggregation over planes]
+  \label{prop:plane-aggregation}
+  For each plane $f \in [F]$, let $\Lambda^f := d(A^f, \cS)^2 + d(A^f, \cP)^2$, with $\Lambda := \sum_{f=1}^F \Lambda^f$, and for distinct planes $f, g \in [F]$ let $m_{fg} := \frac{1}{2} \bigl(\abs{\EE_j[\dev{\zeta}_j^f \overline{\dev{\zeta}_j^g}]} + \abs{\EE_j[\dev{\zeta}_j^f \dev{\zeta}_j^g]}\bigr) \leq \sigma_{\zeta,f} \sigma_{\zeta,g}$, which depends only on $\theta_f$, $\theta_g$ and $T$. Then:
+  \begin{enumerate}
+    \item \textbf{Covariances between planes.}
+    \begin{align*}
+      \abs{\Cov_j(p_j^f, p_j^g)} &\leq \abs{\tilde{w}^f} \abs{\tilde{w}^g} m_{fg}, \\
+      \abs{\Cov_i(s_i^f, s_i^g)} &\leq \sigma_{w,f} \sigma_{w,g} \abs{\tilde{\zeta}^f} \abs{\tilde{\zeta}^g}, \\
+      \abs{\Cov_{i,j}(\epsilon_{ij}^f, \epsilon_{ij}^g)} &\leq \sigma_{w,f} \sigma_{w,g} m_{fg}.
+    \end{align*}
+    \item \textbf{Long contexts.} If $\theta_f \neq \theta_g$, then $m_{fg} \to 0$ as $T \to \infty$. In particular, if the frequencies are distinct and $\abs{\tilde{w}^f}$ and $\sigma_{w,f}^2$ remain bounded in every plane, then
+    \begin{equation*}
+      d(A, \cS)^2 - \frac{1}{d_h} \sum_{f=1}^F d(A^f, \cS)^2 \to 0, \quad d(A, \cP)^2 - \frac{1}{d_h} \sum_{f=1}^F d(A^f, \cP)^2 \to 0.
+    \end{equation*}
+    \item \textbf{Ratio of the head.} If $\Lambda > 0$ and there are no cross terms, that is, if both differences of item 2 are 0, then $P_h = \sum_{f : \Lambda^f > 0} \frac{\Lambda^f}{\Lambda} P_h^f$.
+  \end{enumerate}
+\end{proposition}
+
+To measure the cross terms in the models, \cref{fig:aggregation} uses the quotients between each distance of a head and the sum of those of its planes,
+\begin{equation*}
+  \Theta_S(h, D) := \frac{d(A, \cS)^2(D)}{\frac{1}{d_h} \sum_f d(A^f, \cS)^2(D)}, \quad \Theta_P(h, D) := \frac{d(A, \cP)^2(D)}{\frac{1}{d_h} \sum_f d(A^f, \cP)^2(D)},
+\end{equation*}
+which are 1 without cross terms. The tail of $\Theta_S$ comes from transition planes with close frequencies, whose phases remain correlated. The cross terms of $\Theta_P$ come mostly from the symbolic component of the slow planes, where $\abs{\tilde{\zeta}^f} \approx 1$, and remain until those planes become fast.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{01_measure/figures/aggregation_real.pdf}
+  \caption{(a, b) Modulus of the covariance of the phases of two planes, $\abs{\EE_j[\dev{\zeta}_j^f \overline{\dev{\zeta}_j^g}]}$, with the frequencies of \code{Qwen2.5-7B} sorted from fast to slow, on \code{text}$(1024)$ and \code{successor}$(16384)$. The diagonal is $\sigma_{\zeta,f}^2$, and the dashed lines separate fast, transition and slow planes. (c) Distributions of $\Theta_S$ and $\Theta_P$ over the non-sink heads of the seven models, by mean length of the prompts, with median (dot) and quartiles (bar).}
+  \label{fig:aggregation}
+\end{figure}
+
+\begin{corollary}[positional ratio in long contexts]
+  \label{cor:long-contexts}
+  Suppose that, for every plane $f \in [F]$, $\abs{\tilde{w}^f}$ and $\sigma_{w,f}^2$ remain bounded as $T \to \infty$.
+  \begin{enumerate}
+    \item \textbf{One plane.} If there is $c > 0$ such that $\sigma_{w,f}^2 \geq c$ for all $T$, then
+    \begin{equation*}
+      b_h^f - \frac{(\abs{\tilde{w}^f}^2, 0, \sigma_{w,f}^2)}{\abs{\tilde{w}^f}^2 + \sigma_{w,f}^2} \to 0, \quad P_h^f - \frac{\abs{\tilde{w}^f}^2 + \sigma_{w,f}^2}{\abs{\tilde{w}^f}^2 + 2\sigma_{w,f}^2} \to 0.
+    \end{equation*}
+    \item \textbf{One head.} If the frequencies are distinct and there is $c > 0$ such that $\sum_{f=1}^F (\abs{\tilde{w}^f}^2 + \sigma_{w,f}^2) \geq c$ for all $T$, then
+    \begin{equation*}
+      b_h - \frac{\bigl(\sum_f \abs{\tilde{w}^f}^2, 0, \sum_f \sigma_{w,f}^2\bigr)}{\sum_f (\abs{\tilde{w}^f}^2 + \sigma_{w,f}^2)} \to 0, \quad P_h - \frac{\sum_f (\abs{\tilde{w}^f}^2 + \sigma_{w,f}^2)}{\sum_f (\abs{\tilde{w}^f}^2 + 2\sigma_{w,f}^2)} \to 0.
+    \end{equation*}
+  \end{enumerate}
+\end{corollary}
+
+The approximating ratios can vary with $T$. If the symbolic moments converge, the ratios converge as well. In the tasks with $N \in \{4096, 16384\}$, the ratio of the fast planes is already close to the approximation in item 1 (\cref{fig:long-contexts}). Item 2 requires every plane to be fast, which does not yet happen with $N = 16384$.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.66]{01_measure/figures/long_contexts.pdf}
+  \caption{Absolute difference between the ratio $P_h^f$ of each plane and its fixed-moment limit in \cref{cor:long-contexts}, item 1, against the turns of the plane, on the tasks with $N \in \{4096, 16384\}$ of the seven models (one point per plane, task and model, the median over the non-sink heads; one color per model), with its median by intervals at each length, over all heads and planes, and the zones of slow and fast planes for $N = 4096$.}
+  \label{fig:long-contexts}
+\end{figure}
+
+\subsection{Expressivity}
+\label{sec:app-expressivity}
+
+\citet{han2025computation} prove that, with enough planes, RoPE approximates any continuous logit function on a compact set. For a fixed query, harmonic frequencies give an exact version with an explicit number of planes.
+
+\begin{proposition}[harmonic RoPE]
+  \label{prop:harmonic-rope}
+  Let $L_0 : \RR^{d_\mathrm{model}} \times [T-1] \to \RR$ be any function. There is a RoPE head with $F = \lfloor \frac{T-1}{2} \rfloor + 1$ planes, frequencies $\theta_f := \frac{2\pi(f-1)}{T-1} \in [0, \pi]$, a fixed query and keys $k^f : \RR^{d_\mathrm{model}} \to \CC$ that are arbitrary functions of the token (not necessarily of the form $k(x) = W_K x$ of \cref{sec:framework}) such that $L(x, j) = L_0(x, j)$ for all $x \in \RR^{d_\mathrm{model}}$ and $j \in [T-1]$. In particular, every pure task (\cref{def:pure-task}) is solved by a RoPE head at its vertex.
+\end{proposition}
+
+The result says what RoPE can represent with these frequencies, not what a model represents, whose frequencies are not harmonics of the context. Its keys are also more general than those of a head: with $k(x) = W_K x$, the logit at each position is an affine function of $x$ and cannot be, e.g., $\|x\|^2$. The isolated head of \cref{sec:app-pure-tasks} has one key per token, as the result requires.

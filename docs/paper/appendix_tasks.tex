@@ -1,0 +1,101 @@
+\section{Tasks and Models}
+\label{sec:app-tasks}
+
+\subsection{Format of the Tasks}
+\label{sec:app-task-format}
+
+A \textbf{task} $D$ is a distribution $p_D(X, y)$ over pairs of a prompt $X = (X_0, \ldots, X_T)$, a sequence of tokens of the vocabulary $\cV$, and the position $y \in [T-1]$ of its answer: the token $X_y$ is the one the model should generate after $X$. A text without a question is a task without an answer.
+
+In the tasks with an answer, the prompt has three blocks separated by a blank line, each with a line \code{Context:} with a list of words, a line \code{Question:} and a line \code{Answer:}. The first two blocks are solved examples, since the models have no instruction tuning and infer the format of the task from them \citep{brown2020language}, and the last one ends in \code{Answer:}. For example, with answer \code{corn}:
+\begin{quote}
+\small
+\begin{verbatim}
+Context: gray blue India Canada rice red bus green three teacher bear sugar
+Question: Which profession is in the context?
+Answer: teacher
+
+Context: Brazil cat bread horse ship cow gray bread teacher artist four bird
+Question: Which number is in the context?
+Answer: four
+
+Context: five Mexico brown six corn nine green Spain train van horse horse
+Question: Which food is in the context?
+Answer:
+\end{verbatim}
+\end{quote}
+The list of the last block has $N$ words, $(e_1, \ldots, e_N)$, and those of the solved examples have $\min(N, 128)$. The words belong to a vocabulary $\cW \subset \cV$ of 60 English words in 7 disjoint categories: 8 animals, 8 colors, 8 countries, 8 foods, 8 vehicles, 8 professions and the numbers from one to twelve. Each word, preceded by a space, is a single token in the tokenizers of the seven models.
+
+\subsection{Definition of the Tasks}
+\label{sec:app-task-definitions}
+
+The question is drawn first, uniformly among those of the task, and then the list. Except in \code{fixed point}, the words of the list are independent and uniform on $\cW$, conditioned on the requirements of the task, on the question having a single answer and on the answer appearing only once.
+\begin{itemize}
+  \item \code{index}$(N)$: the question names a position $n \in [N]$ (\code{Which word is at position 5?}), and the answer is $e_n$.
+  \item \code{category}$(N)$: the question names a category of which the list has exactly one word, the answer (\code{Which food is in the context?}).
+  \item \code{last category}$(N)$, with $N \geq 2$: the question names a category of which the list has exactly two distinct words, and the answer is the second one (\code{Which is the last food in the context?}).
+  \item \code{fixed point}$(N)$, with $N \in [12] \setminus \{2\}$: the list contains the words of the numbers from 1 to $N$ in the order of a uniform permutation of $[N]$ with exactly one fixed point, and the answer is the word at the fixed point (\code{Which number equals its position?}).
+  \item \code{successor}$(N)$, with $N \geq 2$: the question names a word that appears exactly once in the list, and not at the end, and the answer is the word that follows it (\code{Which word comes right after horse?}).
+  \item \code{text}$(N)$: a fragment of $N$ tokens of a book drawn at random from the test set of PG-19 \citep{rae2020compressive}, starting at a paragraph also drawn at random. It has no answer and no solved examples.
+\end{itemize}
+
+The tasks are chosen for the information of the keys that suffices to solve them.
+
+\begin{definition}[task type]
+  \label{def:task-type}
+  Let $\mathcal{I} \subset [T-1]$ be the set of positions of the list in the prompt. Consider all the logit functions $L : (\cV \times \{0, \ldots, T\})^2 \to \RR$, possibly different for each question, that in every prompt of the task assign the largest logit of the list to the answer, that is, $L(X_T, T, X_y, y) > L(X_T, T, X_j, j)$ for all $j \in \mathcal{I} \setminus \{y\}$. With $L_\mathrm{p}$ and $L_\mathrm{s}$ allowed to depend on the question and on $T$, and for $e \in \cW$ and $j \in \mathcal{I}$, the task is
+  \begin{itemize}
+    \item \textbf{positional} if some of these functions has the form $L_\mathrm{p}(j)$, but none has the form $L_\mathrm{s}(e)$;
+    \item \textbf{symbolic} if some has the form $L_\mathrm{s}(e)$, but none has the form $L_\mathrm{p}(j)$;
+    \item \textbf{redundant} if some has the form $L_\mathrm{p}(j)$ and some has the form $L_\mathrm{s}(e)$;
+    \item \textbf{additive} if some has the form $L_\mathrm{p}(j) + L_\mathrm{s}(e)$, but none has the form $L_\mathrm{p}(j)$ or $L_\mathrm{s}(e)$;
+    \item \textbf{of interaction} if there is at least one such function, but none has the form $L_\mathrm{p}(j) + L_\mathrm{s}(e)$;
+    \item \textbf{composite} if there is no such function.
+  \end{itemize}
+\end{definition}
+
+Every task has exactly one type. A composite task can still be solved with several heads in different layers, as induction heads do \citep{olsson2022context}, so the type describes the task and not the heads with which a model solves it. Given the question, we assume that $(T,X_T)$ is independent of the list and its answer, and that the question and $T$ determine the list positions. The type then depends only on the joint distribution of the list, the question and the place of the answer. Two tasks with the same $N$ are \textbf{isomorphic} if one is obtained from the other through a bijection between their vocabularies and a bijection between their questions; for example, a translation of the prompt to another language.
+
+\begin{proposition}[types of the tasks]
+  \label{prop:task-types}
+  \leavevmode
+  \begin{enumerate}
+    \item Two isomorphic tasks have the same type.
+    \item For every $N \geq 4$ for which each task is defined, \code{index} is positional, \code{category} is symbolic, \code{last category} is additive, \code{fixed point} is of interaction and \code{successor} is composite.
+  \end{enumerate}
+\end{proposition}
+
+\textbf{Accuracy.} The log-likelihood of the answer is $\ell(y \mid X) := \log \PP(X_y \mid X)$, where $\PP(v \mid X)$ is the probability the model assigns to $v \in \cV$ as the next token. The model answers $X$ if $X_y$ is the most likely next token, and its accuracy on a task is the probability of answering one of its prompts.
+
+\subsection{Models and Averages}
+\label{sec:app-models}
+
+\cref{tab:models} lists the models. Both families are causal pre-LN Transformers with grouped-query attention (GQA) \citep{ainslie2023gqa}, in which consecutive query heads of a layer share the projections of keys and values. We call each of these groups a \textbf{KV head}.
+
+\begin{table}[!htbp]
+  \caption{Parameters, layers, query heads per layer (in parentheses, KV heads), planes $F = \frac{d_h}{2}$ and context length of each model.}
+  \label{tab:models}
+  \vskip 0.1in
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    Model & Parameters & Layers & Heads (KV) & Planes & Context \\
+    \midrule
+    \code{Qwen2.5-0.5B} & 0.49B & 24 & 14 (2) & 32 & 32K \\
+    \code{Qwen2.5-1.5B} & 1.54B & 28 & 12 (2) & 64 & 32K \\
+    \code{Qwen2.5-3B} & 3.09B & 36 & 16 (2) & 64 & 32K \\
+    \code{Qwen2.5-7B} & 7.62B & 28 & 28 (4) & 64 & 128K \\
+    \code{Llama-3.2-1B} & 1.24B & 16 & 32 (8) & 32 & 128K \\
+    \code{Llama-3.2-3B} & 3.21B & 28 & 24 (8) & 64 & 128K \\
+    \code{Llama-3.1-8B} & 8.03B & 32 & 32 (8) & 64 & 128K \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Averages over prompts.} The query is the last token of each prompt. For a quantity $Q(X)$ defined on a prompt, $Q(D) := \EE_{X \sim p_D}[Q(X)]$, estimated with Monte Carlo. For a quotient of variances, both terms are averaged separately,
+\begin{equation*}
+  \Bigl(\frac{Q_1}{Q_2}\Bigr)(D) := \frac{\EE_{X \sim p_D}[Q_1(X)]}{\EE_{X \sim p_D}[Q_2(X)]},
+\end{equation*}
+which is an average of the quotients of the prompts weighted by $Q_2(X)$. Prompts whose logits barely vary, with unstable quotients, thus have little influence. In particular, $b_h(D)$ and $P_h(D)$ are computed in this way, and still satisfy $b_h(D) \in \Delta^3$ and $P_h(D) + S_h(D) = 1$, with $S_h := 1 - P_h$.
+
+\textbf{Heads.} A head is a sink on a set of prompts $D$ if its mean attention on the first token, $\alpha_0(D)$, exceeds 0.8. The set of heads of a model that are not sinks on $D$ is $\cH(D)$. Statistics over heads use only $\cH(D)$ unless stated otherwise. The correlation between two orderings is the Spearman correlation $\rho_\mathrm{S}$, with average ranks for ties.

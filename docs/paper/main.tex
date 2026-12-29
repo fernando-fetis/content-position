@@ -1,0 +1,452 @@
+% ICML 2027 submission, built from example_paper.tex of the official kit (icml2027.zip, version 2 of 2026-12-02).
+
+\documentclass{article}
+
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+
+% Blind submission; [preprint] for a preprint and [accepted] for the camera-ready version.
+\usepackage{icml2027}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+
+\usepackage[capitalize,noabbrev]{cleveref}
+
+% The counters of the official template (all numbered together); the aliases let cleveref print the name of each kind.
+\usepackage{aliascnt}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newaliascnt{proposition}{theorem}
+\newtheorem{proposition}[proposition]{Proposition}
+\aliascntresetthe{proposition}
+\newaliascnt{corollary}{theorem}
+\newtheorem{corollary}[corollary]{Corollary}
+\aliascntresetthe{corollary}
+\theoremstyle{definition}
+\newaliascnt{definition}{theorem}
+\newtheorem{definition}[definition]{Definition}
+\aliascntresetthe{definition}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{corollary}{Corollary}{Corollaries}
+\crefname{definition}{Definition}{Definitions}
+
+\newcommand{\ind}{\mathbf{1}}
+
+% Placement only: large figures can share a page with text.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.7}
+
+% Figures shared with the document.
+\graphicspath{{../figures/}{../../experiments/}}
+
+% Notation, the same as in the document.
+\newcommand{\PP}{\operatorname{\mathbb{P}}}
+\newcommand{\EE}{\operatorname{\mathbb{E}}}
+\newcommand{\Var}{\operatorname{\mathbb{V}}}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\Real}{Re}
+\DeclareMathOperator{\Imag}{Im}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\unif}{Unif}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\med}{med}
+\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
+\DeclarePairedDelimiter{\norm}{\lVert}{\rVert}
+\newcommand{\inner}[2]{\langle #1, #2 \rangle}
+\newcommand{\iu}{\mathrm{i}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\CC}{\mathbb{C}}
+\newcommand{\NN}{\mathbb{N}}
+\newcommand{\ZZ}{\mathbb{Z}}
+\newcommand{\cD}{\mathcal{D}}
+\newcommand{\cE}{\mathcal{E}}
+\newcommand{\cH}{\mathcal{H}}
+\newcommand{\cK}{\mathcal{K}}
+\newcommand{\cM}{\mathcal{M}}
+\newcommand{\cP}{\mathcal{P}}
+\newcommand{\cS}{\mathcal{S}}
+\newcommand{\cU}{\mathcal{U}}
+\newcommand{\cV}{\mathcal{V}}
+\newcommand{\cW}{\mathcal{W}}
+\newcommand{\dev}[1]{\mathring{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\icmltitlerunning{Where Transformers Need Position}
+
+\begin{document}
+
+\twocolumn[
+  \icmltitle{Where Transformers Need Position: A Unified Decomposition of RoPE Attention}
+
+  % Fill in for the camera-ready version; the style file hides this block in the blind version.
+  \begin{icmlauthorlist}
+    \icmlauthor{Anonymous Author}{inst}
+  \end{icmlauthorlist}
+
+  \icmlaffiliation{inst}{Anonymous Institution, Anonymous City, Anonymous Country}
+
+  \icmlcorrespondingauthor{Anonymous Author}{anon@example.com}
+
+  \icmlkeywords{Mechanistic Interpretability, Attention Heads, Positional Encoding, Rotary Position Embedding, KV Cache Compression, Multi-head Latent Attention}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+  How a Transformer handles long contexts, and where it can do without positional encoding, depends in part on whether its attention heads attend to tokens because of where they are or because of what they are. Several works measure this behavior, but each on its own object, so it is unknown when they agree. We introduce PSI, an exact decomposition of the logits that a head would give to each token at each position into positional, symbolic and interaction components, and show that these measures are functions of it or follow from its closed forms under rotary position embeddings (RoPE). In seven base models, the interaction is small, so the measures of whole heads agree, and causal edits show that models use the dominant component of their heads. PSI also predicts something the separate measures do not: the variance that makes a head positional is an exact part of the cost, in the logits, of removing its rotation. The resulting rule needs no search. When $1/16$ or $1/8$ of the two-dimensional planes of RoPE keep rotating, its allocation across layers gives a lower loss before training than every published rule we test, in all 28 settings of model, corpus and length. To choose the layers that stop rotating, it beats the one-in-four pattern of hybrid models in all 28, dividing the loss increase by 3.5 in geometric mean, and the last layers in 21.
+\end{abstract}
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[b]{0.68\textwidth}
+    \centering
+    \includegraphics{paper_overview.pdf}\\[0.3em]
+    \small (a) The PSI decomposition
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.31\textwidth}
+    \centering
+    \includegraphics{04_planes/figures/paper_prediction.pdf}\\[0.3em]
+    \small (b) What it predicts
+  \end{minipage}
+  \caption{\textbf{One decomposition shows what a head looks at and predicts where RoPE can be removed.} (a) For a fixed query, $A_{ij}$ is the logit that token $i$ would receive at position $j$ (synthetic example; the marked diagonal contains the logits the model uses). It splits exactly into a constant, a preference for places, a preference for tokens and a preference for particular pairings of both. (b) The part that depends on the position gives the predicted cost of removing the rotation of a set of planes. In seven pretrained models, it orders the measured increase of the loss across selection rules (colors) and fractions of planes that keep rotating (triangles, $1/16$; squares, $1/8$; circles, $1/4$; one point per model, rule and fraction; WikiText-2, 1024 tokens; no training). Within each model, the Spearman correlation of these points is between 0.85 and 0.96.}
+  \label{fig:decomposition}
+\end{figure*}
+
+\section{Introduction}
+\label{sec:introduction}
+
+An attention head can attend to a token because of where it is or because of what it is. Beyond interpretability, it bears on whether the head keeps working in contexts longer than those of training, and on which parts of a model can do without positional encoding. The latter is already a design decision: under rotary position embeddings (RoPE) \citep{su2021roformer}, some architectures rotate a fixed fraction of the dimensions of every head \citep{black2022gptneox,biderman2023pythia}, others leave one layer in four without rotation \citep{yang2025rope,bakouch2025smollm3,cohere2025commanda}, and others keep a small rotated part next to a compressed cache \citep{deepseek2024v2,deepseek2024v3}. These patterns are fixed in advance, whatever each head does.
+
+Several works study what heads look at, each through its own object. \citet{urrutia2026decoupling} define positional and symbolic heads through deviations of the logits when tokens change places. \citet{han2025computation} fit the logits with the sum of a distance term and a content term. \citet{barbero2025round} measure the norm of the queries and keys in each frequency, and \citet{chen2024what} the angle between the weights that produce them. Three questions therefore remain open: whether these works measure the same thing, why their conclusions agree, and when they would not.
+
+We show that one object suffices. For a fixed query, we ask what logit each token would receive if it were placed at each position. The answers form the \textbf{counterfactual matrix} of the head, the one to which \citet{han2025computation} fit their sum. We complete that fit to an exact decomposition, \textbf{PSI}, into a \textbf{p}ositional component (a preference for places), a \textbf{s}ymbolic component (a preference for tokens) and an \textbf{i}nteraction (a preference for a given token at a given place) (\cref{fig:decomposition}a). In this geometry, how positional a head is becomes a ratio of distances to purely positional and purely symbolic matrices, and the four lines of work above can be read on the same matrix (\cref{tab:prior-measures}). This answers the three questions. The accounts of whole heads read the same components; they agree because the interaction of trained heads is small; and only the interaction can make them differ. The accounts of planes each see one factor of a closed form.
+
+A unification is useful if it predicts something that its parts do not. Under RoPE, PSI has a closed form in each rotation plane, which separates what the model learned from a geometry of phases fixed by the frequency and the context length. Consequently, the variance that depends on the position is an exact part of the cost, in the logits, of removing the rotation of a plane, a head or a layer. A quantity introduced to interpret heads thus tells where a pretrained model can lose RoPE (\cref{fig:decomposition}b). The resulting rule beats those that follow from the norm or from the frequency alone, and it at least matches the greedy search of EliteKV \citep{zhou2025elitekv} in most settings, without searching over sets of planes. It also allocates planes across layers: with $1/8$ of them, the loss increase is less than half that of EliteKV. Choosing whole layers with it instead of one in four divides the increase by 3.5 (geometric means), although in the two smallest models the last layers can be better.
+
+Our contributions are:
+\begin{itemize}
+  \item \textbf{A common framework.} Four accounts of positional and symbolic attention are projections, special cases or consequences of one decomposition, a classical two-way analysis of variance that we use as their common object and that also isolates the interaction, a component that none of them studies (\cref{sec:decomposition}).
+  \item \textbf{Closed forms under RoPE.} The dependence of a plane on the position is the trace of a product of two $2 \times 2$ matrices, one from the query and the keys and one fixed by the frequency and the context length. (\cref{sec:rope}).
+  \item \textbf{The structure of trained heads.} In seven models, heads are nearly additive, their positional ratio orders them stably, and removing the dominant component of a group of heads harms the model more than in matched controls in 39 of 40 cases (\cref{sec:validation}).
+  \item \textbf{A tested prediction.} We derive the exact cost of removing the rotation and test the rule that approximates it on planes, lengths, layers and heads. We report where it fails (\cref{sec:removal}).
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related-work}
+
+\textbf{Positional and symbolic heads.} \citet{urrutia2026decoupling} call a head positional if its logit at a position does not depend on the token placed there, and symbolic if its logit for a token does not depend on its position. They prove that both behaviors exclude each other, and \citet{urrutia2026positional} study how these heads are learned. We build on this program: PSI extends it to heads with interaction and gives the two behaviors a common scale. \citet{han2025computation} introduce the additive fit of the counterfactual matrix and use it to explain why models tolerate perturbations of the position. We interpret their residual as the interaction and relate the components to the cost of removing RoPE.
+
+\textbf{Decompositions by position and content.} \citet{song2026uncovering} split hidden states, instead of logits, into means for each position and context and a residual, which captures the position stored in the embeddings and not the one that the rotation adds. \citet{gu2026deconstructing} expand the logits under the assumption that each embedding is a sum of both parts. \citet{bento2026geometric} separates the rotated part of the logit from the unrotated one and derives a ratio for each head from the weights alone. To our knowledge, PSI is the first exact decomposition of the logits of a query that keeps the interaction as a component, has a closed form in each plane of RoPE and gives the cost of removing the rotation.
+
+\textbf{Use of the frequencies.} \citet{barbero2025round} conjecture that the slow planes, where the norm concentrates, are semantic channels, and propose p-RoPE, which rotates only the fastest planes. \citet{chen2024what} observe that planes with nearly collinear weight rows favor certain distances almost regardless of the input. PSI gives the conditions under which both observations hold.
+
+\textbf{Where to keep the rotation.} Architectures trained from scratch fix this in advance, and \citet{khan2026fractional} find that rotating about 10\% of the dimensions is enough. \citet{liu2026where} instead profile each layer by replacing its rotation with the identity to allocate the rotation of a new model. For pretrained models, MHA2MLA \citep{ji2025towards}, MHA2MLA-VLM \citep{fan2026mha2mlavlm} and EliteKV \citep{zhou2025elitekv} choose the planes that keep their rotation with a score, TransMLA \citep{meng2025transmla} first concentrates the position in a few dimensions, \citet{shi2026implicit} score a plane by the change of the attention when its rotation is removed, and DroPE \citep{gelberg2025drope} removes the rotation of the whole model. These rules rest on heuristic scores, search or one intervention per unit. We derive ours in closed form from the cost of the edit, for planes, heads and layers alike.
+
+\section{Preliminaries}
+\label{sec:framework}
+
+\textbf{Attention.} Let $h$ be a head of dimension $d_h$ with query and key projections $W_Q, W_K \in \cM_{d_h, d_\mathrm{model}}(\RR)$, and let $x_0, \ldots, x_T \in \RR^{d_\mathrm{model}}$ be the vectors it receives at positions $0$ to $T$, which we call tokens or symbols. We write $q(x) := W_Q x$ and $k(x) := W_K x$. The query is fixed at the last position, $T$, the one that generates the next token, with $q := q(x_T)$. The logit that it assigns to a vector $x$ at position $j$ is $L(x, j)$, the observed logits are $\lambda_t := L(x_t, t)$, and the attention is $\alpha := \softmax(\lambda_0, \ldots, \lambda_T)$. The \textbf{context} is the set of positions $[T-1] := \{1, \ldots, T-1\}$: it leaves out the query and the first token, which often receives much attention regardless of its content. The indices $i, j, t \in [T-1]$ are independent and uniform when taken as random variables, with expectations $\EE_i$, $\EE_j$, $\EE_{i,j}$ and variances $\Var_i$, $\Var_j$, $\Var_{i,j}$.
+
+\textbf{RoPE.} The query and the keys are split into $F := \frac{d_h}{2}$ planes, $q^f, k^f(x) \in \RR^2$ for $f \in [F]$. Each plane rotates by an angle proportional to the distance, with a frequency $\theta_f \in [0, \pi)$, usually $\theta_f = \beta^{-\frac{f-1}{F}}$ for a base $\beta > 1$. Identifying $\RR^2$ with $\CC$, the logit is
+\begin{equation}
+  L(x, j) = \frac{1}{\sqrt{d_h}} \sum_{f=1}^F \Real\bigl[q^f \overline{k^f(x)} e^{\iu \theta_f (T - j)}\bigr].
+  \label{eq:rope-logit}
+\end{equation}
+
+\section{The PSI Decomposition}
+\label{sec:decomposition}
+
+PSI splits any logit function $L$ into three components. The formal statements are in \cref{sec:app-decomposition}.
+
+\subsection{Places, Tokens and Pairings}
+\label{sec:matrix}
+
+The logits a model computes confound what a token is with where it is, because each token is seen at a single position. To separate the two, we ask what logit token $i$ would receive at position $j$. The counterfactual matrix $A \in \cM_{T-1}(\RR)$ collects the answers, $A_{ij} := L(x_i, j)$, and its diagonal contains the observed logits, $A_{tt} = \lambda_t$. PSI splits it into the constant $\mu := \EE_{i,j}[A_{ij}]$ and the components
+\begin{equation}
+  \begin{aligned}
+    p_j &:= \EE_i[A_{ij}] - \mu && \text{(positional)}, \\
+    s_i &:= \EE_j[A_{ij}] - \mu && \text{(symbolic)}, \\
+    \epsilon_{ij} &:= A_{ij} - \mu - p_j - s_i && \text{(interaction)}.
+  \end{aligned}
+  \label{eq:components}
+\end{equation}
+The positional component is a preference for places shared by all tokens, the symbolic one a preference for tokens shared by all places, and the interaction is what remains, a preference for a token at a place. These are the main effects and the interaction of a two-way analysis of variance \citep{scheffe1959analysis}, so they are pairwise uncorrelated and their variances add up (\cref{prop:variance-decomposition}):
+\begin{equation}
+  \Var_{i,j}(A_{ij}) = \Var_j(p_j) + \Var_i(s_i) + \Var_{i,j}(\epsilon_{ij}).
+  \label{eq:variance-decomposition}
+\end{equation}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics{paper_three_heads.pdf}
+  \caption{\textbf{What the interaction is.} Logits of three heads for two tokens (rows) at two places (columns), with their behavior $b_h$, the shares of the positional, symbolic and interaction variances. Heads (a) and (b) have the same positional and symbolic components, but in (b) being a name helps only when it is near. Head (c) prefers no place and no token on average, only pairings.}
+  \label{fig:three-heads}
+\end{figure}
+
+\textbf{Interaction.} \cref{fig:three-heads} shows why the third component is needed. A single test tells it apart: does the advantage of one token over another change when both are moved? If it never does, the head is \textbf{additive} ($\epsilon = 0$), and otherwise it has interaction (\cref{prop:interaction-readings}). Encodings that add the position to the logit, such as ALiBi \citep{press2022train} and T5 \citep{raffel2020exploring}, can only produce additive heads (\cref{cor:additive-components}), whereas RoPE can produce any logit function if its frequencies are free and its keys are arbitrary functions of the token (\cref{prop:harmonic-rope}). In an additive head, the attention within the context is proportional to $\softmax(p)_t \cdot \softmax(s)_t$, a product of experts \citep{hinton2002training}: each factor rescales the other, and removing one component leaves the decision to the other. An interaction with a vanishing share of the variance can decide where a head attends (\cref{prop:small-interaction}), so whether it matters in trained models is an empirical question (\cref{sec:validation}).
+
+\subsection{Positional Ratio}
+\label{sec:ratios}
+
+The \textbf{behavior} of a head is the vector of its variance shares,
+\begin{equation}
+  b_h := \frac{\bigl(\Var_j(p_j), \Var_i(s_i), \Var_{i,j}(\epsilon_{ij})\bigr)}{\Var_{i,j}(A_{ij})} \in \Delta^3,
+  \label{eq:behavior}
+\end{equation}
+where $\Delta^3$ is the simplex of probability vectors, with the purely positional, purely symbolic and pure interaction heads at its vertices. To summarize it in one number, let $\cP$ and $\cS$ be the sets of matrices that depend only on the position and only on the token, and let $d(A, B)^2 := \EE_{i,j}[(A_{ij} - B_{ij})^2]$. The closest matrices to $A$ in $\cP$ and $\cS$ are $\mu + p_j$ and $\mu + s_i$ (\cref{prop:distance-to-pure}), so that
+\begin{equation}
+  \begin{aligned}
+    d(A, \cS)^2 &= \Var_j(p_j) + \Var_{i,j}(\epsilon_{ij}), \\
+    d(A, \cP)^2 &= \Var_i(s_i) + \Var_{i,j}(\epsilon_{ij}),
+  \end{aligned}
+  \label{eq:distances}
+\end{equation}
+and we define the \textbf{positional ratio} of the head as
+\begin{equation}
+  P_h := \frac{d(A, \cS)^2}{d(A, \cS)^2 + d(A, \cP)^2} \in [0, 1].
+  \label{eq:positional-ratio}
+\end{equation}
+It is 1 in a purely positional head, 0 in a purely symbolic one, and above $\frac{1}{2}$ exactly when the positional variance exceeds the symbolic one, whatever the interaction. Its numerator, $d(A, \cS)^2$, is the variance that depends on the position. We call it the \textbf{positional dependence} of the head. It plays two roles in this paper: normalized, it says how positional a head is; in its own scale, it is the part of the logits that removing the rotation destroys (\cref{sec:removal}).
+
+\subsection{One Object for Four Accounts}
+\label{sec:prior-measures}
+
+\begin{table*}[t]
+  \caption{Earlier accounts of positional and symbolic attention, read on the counterfactual matrix, and what PSI adds to each.}
+  \label{tab:prior-measures}
+  \vskip 0.1in
+  \centering
+  \small
+  \begin{tabular}{@{}p{0.155\textwidth}p{0.21\textwidth}p{0.28\textwidth}p{0.285\textwidth}@{}}
+    \toprule
+    Account & What it measures & In PSI & What PSI adds \\
+    \midrule
+    \citet{urrutia2026decoupling} & Deviations $D_\mathrm{pos}$, $D_\mathrm{sym}$ of the logits when tokens change places & $2 d(A, \cP)^2$ and $2 d(A, \cS)^2$ in additive heads, where their normalized measure is $P_h$ & The interaction, the only source of disagreement, and a sharper exclusion principle (\cref{prop:strong-exclusion}) \\
+    \citet{han2025computation} & Least squares fit of the counterfactual logits, distance plus content & Projection onto $\cP + \cS$, with correlation $\sqrt{1 - (b_h)_3}$ & Its residual is the interaction, so a high correlation means nearly additive heads \\
+    \citet{barbero2025round} & Mean norms of the query and the keys in each plane & About the square root of the budget of the plane & The fraction of the budget that can depend on the position: under 10\% in slow planes, whatever their norm \\
+    \citet{chen2024what} & Angle between the weight rows of each plane & If collinear, all tokens share one positional profile up to scale and sign & Collinearity alone does not make a plane positional \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\cref{tab:prior-measures} places the four earlier accounts on this matrix. The last two follow from \cref{sec:rope}.
+
+\textbf{Deviations.} \citet{urrutia2026decoupling} compare the logit of a token with those observed at its new place and at its own, $D_\mathrm{pos} := \EE_{i,j}[(A_{ij} - A_{jj})^2]$ and $D_\mathrm{sym} := \EE_{i,j}[(A_{ij} - A_{ii})^2]$, and grade a head with $\frac{D_\mathrm{sym}}{D_\mathrm{pos} + D_\mathrm{sym}}$. In additive heads this measure equals $P_h$, and in general both can differ only through the interaction (\cref{prop:deviations-components}). PSI also sharpens their result that a head cannot be positional and symbolic at once (\cref{prop:strong-exclusion}).
+
+\textbf{Additive fit.} The least squares fit of \citet{han2025computation}, restricted to the context, is the projection of $A$ onto the additive matrices $\cP + \cS$, and its correlation with the logits is $\sqrt{1 - (b_h)_3}$ (\cref{cor:additive-fit-correlation}). The high correlation they report, 0.947 on average over layers, is thus a sign of small interaction, although their fit also includes the first token and the query.
+
+\section{PSI under RoPE}
+\label{sec:rope}
+
+RoPE multiplies content and position inside each plane instead of adding them. This section shows that the product still separates: \emph{the positional dependence of a plane is a budget that the model learned times a fraction that the rotation fixes}, up to a margin. The formal statements are in \cref{sec:app-rope}.
+
+\subsection{What a Plane Can Carry}
+\label{sec:plane}
+
+By \cref{eq:rope-logit}, the counterfactual matrix of a RoPE head is $A = \frac{1}{\sqrt{d_h}} \sum_f A^f$, where the matrix of plane $f$ is
+\begin{equation}
+  \begin{gathered}
+    A^f_{ij} := \Real[w_i^f \zeta_j^f], \\
+    w_i^f := q^f \overline{k^f(x_i)}, \quad \zeta_j^f := e^{\iu (T - j) \theta_f}.
+  \end{gathered}
+  \label{eq:phase-symbolic}
+\end{equation}
+The \textbf{symbolic factor} $w_i^f \in \CC$ depends only on the token, and the \textbf{phase} $\zeta_j^f$, on the unit circle, only on the position. We split each one into its mean and its deviation, $w_i^f = \tilde{w}^f + \dev{w}_i^f$ and $\zeta_j^f = \tilde{\zeta}^f + \dev{\zeta}_j^f$. The four products of these parts are the four components of the plane (\cref{prop:plane-closed-forms}):
+\begin{equation}
+  \begin{aligned}
+    \mu^f &= \Real[\tilde{w}^f \tilde{\zeta}^f], & p_j^f &= \Real[\tilde{w}^f \dev{\zeta}_j^f], \\
+    s_i^f &= \Real[\dev{w}_i^f \tilde{\zeta}^f], & \epsilon_{ij}^f &= \Real[\dev{w}_i^f \dev{\zeta}_j^f].
+  \end{aligned}
+  \label{eq:plane-components}
+\end{equation}
+Hence a plane is positional if its factors $w_i^f$ nearly coincide and its phases spread, symbolic if its factors differ and its phases do not, and interactive if both spread.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics{01_measure/figures/paper_planes.pdf}
+  \caption{\textbf{The rotation fixes which component a plane can carry.} (a) Shares of the variance of the planes of the seven models on \code{text}$(1024)$, by frequency (medians over heads and planes; gray, each model; dotted, the limits of slow and fast planes). (b) Fraction $\Phi^f$ of the budget of each plane that depends on the position, against its turns over the context, on the tasks with $N \in \{4096, 16384\}$. The shaded interval is the prediction of \cref{eq:positional-fraction}, computed from the frequency and the length alone, without any parameter fitted to the models.}
+  \label{fig:planes}
+\end{figure*}
+
+\textbf{Slow and fast planes.} The spread of the phases does not depend on the input. Over the $T - 1$ positions of the context, it is (\cref{prop:phase-moments})
+\begin{equation}
+  \sigma_{\zeta,f}^2 := \EE_j[\abs{\dev{\zeta}_j^f}^2] = 1 - \biggl(\frac{\sin((T-1) \theta_f / 2)}{(T-1) \sin(\theta_f / 2)}\biggr)^2,
+  \label{eq:phase-variance}
+\end{equation}
+which lies in $[0, 1]$. For small frequencies it depends almost only on the number of turns of the plane over the context, $v_{T-1}(\theta_f) := \frac{(T-1) \theta_f}{2\pi}$. We call a plane \textbf{slow} if $\sigma_{\zeta,f}^2 < 0.1$ (less than 0.18 turns) and \textbf{fast} if $\sigma_{\zeta,f}^2 > 0.9$ (more than 0.74 turns). Moving a token barely changes its logit in a slow plane, which is therefore symbolic if its tokens differ enough. In a fast plane the symbolic component almost vanishes, and the plane is positional or of interaction depending on whether its factors nearly coincide. The planes of the seven models show this transition (\cref{fig:planes}a).
+
+\subsection{A Learned Budget and a Fixed Fraction}
+\label{sec:context-length}
+
+A context of a different length changes the turns of a plane but not its weights. To compare lengths we need a unit that the rotation leaves unchanged, and the \textbf{budget} $\EE_i[\abs{w_i^f}^2]$ is one: it bounds the sum of the variances of the components. We write the positional dependence of the plane as
+\begin{equation}
+  d(A^f, \cS)^2 = \underbrace{\EE_i[\abs{w_i^f}^2]}_{\text{learned budget}} \cdot \underbrace{\Phi^f}_{\text{positional fraction}},
+  \label{eq:budget-fraction}
+\end{equation}
+and the fraction is fixed by the rotation up to a margin (\cref{cor:context-length}):
+\begin{equation}
+  \abs[\Big]{\Phi^f - \frac{1}{2} \sigma_{\zeta,f}^2} \leq \frac{1}{2} \abs{\gamma_\zeta^f}, \quad \gamma_\zeta^f := \EE_j[(\dev{\zeta}_j^f)^2].
+  \label{eq:positional-fraction}
+\end{equation}
+The margin depends only on $\theta_f$ and $T$ and is large only near half a turn. In short contexts, $\Phi^f < \frac{\pi^2}{3} v_{T-1}(\theta_f)^2$: a plane with a tenth of a turn can use less than 3.3\% of its budget for the position, whatever its keys. In long contexts, $\Phi^f \to \frac{1}{2}$, because the logit is a real part and keeps half of the energy of a number that turns. The planes of the seven models follow this curve (\cref{fig:planes}b). With the orientation of the keys included, the separation is exact: $d(A^f, \cS)^2 = \tr(M^f \Sigma^f)$, where $M^f \in \cM_2(\RR)$, the second moment of the symbolic factors, depends on the weights and the tokens, and $\Sigma^f \in \cM_2(\RR)$, the covariance of the phases, depends only on $\theta_f$ and $T$ (\cref{prop:trace-form}). The positional dependence is thus computed without building $A$.
+
+\textbf{Earlier observations.} \cref{eq:budget-fraction} explains three of them. First, less than 10\% of the budget of a slow plane can depend on the position, however large its norm. This formalizes the conjecture of \citet{barbero2025round} that slow planes are semantic channels, and gives its condition: a plane that is semantic in a short context stops being so when a longer one makes it turn. Second, dividing the frequency of a slow plane by $Z$ preserves its phase statistics in a context $Z$ times longer, which justifies the form of the rescaling of Llama 3 \citep{grattafiori2024llama,peng2023yarn}. Third, if the weight rows of a plane are collinear \citep{chen2024what}, all tokens share one positional profile up to scale and sign, but this alone does not make the plane positional (\cref{cor:collinear-factors}).
+
+\textbf{From planes to heads.} For fixed, distinct frequencies in $(0,\pi)$ and bounded symbolic second moments, cross terms between planes vanish as the context grows (\cref{prop:plane-aggregation}). If the total budget stays bounded away from zero, $\liminf_{T\to\infty} P_h \geq \frac{1}{2}$ (\cref{cor:long-contexts}). Rotation alone can thus raise $P_h$ with length, so we compare heads at equal lengths.
+
+\section{What Trained Heads Use}
+\label{sec:validation}
+
+\textbf{Setup.} We use seven base models of two families with RoPE, Qwen2.5 (0.5B to 7B) \citep{qwen2024qwen25} and Llama 3 (3.2 1B and 3B, and 3.1 8B) \citep{grattafiori2024llama}, on natural text and on five tasks whose answer is one of $N$ words of a list (\cref{sec:app-tasks}). The tasks ask for the word at a position (\code{index}; the position provably suffices), of a category (\code{category}; the token), last of a category (\code{last category}; a sum of both), whose number equals its position (\code{fixed point}; only their interaction) or after another one (\code{successor}; none of them) (\cref{prop:task-types}). A model solves a task if its accuracy is at least 0.9; none solves \code{index} or \code{fixed point}. We write \code{category}$(N)$ for a task with $N$ words and \code{text}$(N)$ for fragments of $N$ tokens of PG-19 \citep{rae2020compressive}, and leave out \textbf{sink} heads, with over 0.8 of their attention on the first token.
+
+\begin{figure*}[t]
+  \centering
+  \begin{minipage}[b]{0.4\textwidth}
+    \centering
+    \includegraphics{01_measure/figures/paper_simplex.pdf}\\[0.2em]
+    \small (a) Behavior of the heads
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.59\textwidth}
+    \centering
+    \includegraphics{03_causal/figures/paper_causal.pdf}\\[0.2em]
+    \small (b) Effect of removing a component
+  \end{minipage}
+  \caption{\textbf{Trained heads are nearly additive and use their dominant component.} (a) Behavior $b_h$ of the non-sink heads of \code{Qwen2.5-7B}, one point per head. (b) Loss of log-likelihood of the answer (per token in text) when a component, together with the interaction, is removed from the logits of the 10\% most positional or most symbolic heads: mean (dot) and range (bar) over the models that solve the task. Hollow, mean of the controls matched on the variance removed. Each component matters most where it dominates.}
+  \label{fig:heads}
+\end{figure*}
+
+\textbf{Heads are nearly additive.} At every measured length, model and task, the median share of the interaction lies between 0.013 and 0.087, and at most 0.4\% of the heads exceed 0.2 (\cref{fig:heads}a). This is the case in which the accounts of whole heads coincide: the normalized measure of \citet{urrutia2026decoupling} and $P_h$ order the heads with a Spearman correlation of at least 0.998 (\cref{fig:urrutia}). Additivity is not inherited from the planes: in fast ones the interaction takes about a third of the variance (\cref{fig:planes}a), but few planes are fast in short contexts, and the interactions of different planes are almost uncorrelated.
+
+\textbf{PSI finds the right component when it is known.} For each vertex of the simplex there is a task that a head can solve with that component alone and that no head can solve without it (\cref{prop:pure-tasks}). We train 30 isolated RoPE heads on these tasks. All of them solve their task and end next to its vertex. With only that component they still solve every context, and without it at most 5\% (29\% in one configuration; \cref{sec:app-pure-tasks}).
+
+\textbf{The positional ratio orders heads stably.} Two halves of the prompts of a task give nearly the same order (Spearman of at least 0.982), and between tasks with $N = 12$ the mean is 0.84 to 0.92, so $P_h$ describes mostly the head and not the task. It orders heads but does not classify them: with fixed thresholds, only 38\% to 56\% of them keep their class in all these tasks (\cref{sec:app-consistency}).
+
+\textbf{Models use the dominant component.} What describes the logits need not be what the model uses. To test it, we replace the logits $\lambda_t = \mu + p_t + s_t + \epsilon_{tt}$ of a group of heads by the diagonal of the closest symbolic, positional or additive matrix, which removes the other components. In the 40 combinations of model, group size (10\% or 25\% of the heads) and evaluation (text and the tasks that the intact model solves), removing the positional component always harms the most positional heads more than the most symbolic ones, and removing the symbolic component always does the opposite (\cref{fig:heads}b). For both edits, in 39 of the 40, the harm is larger than in a control group with a similar variance removed. In text, removing the positional component from the 10\% most positional heads increases the loss by at least 1.0 nats per token, against at most 0.32 in the other groups. The interaction matters much less: on the tasks with 4096 words, removing it from all the heads at once costs at most 3.8 nats, against at least 17.9 for the symbolic component (\cref{fig:causal-suite}).
+
+Leaving only the symbolic component replaces a head by its closest symbolic matrix. Removing its rotation also leaves a symbolic matrix, equal to the closest one up to a shift of each token. The positional dependence should therefore predict the cost of a real change to a model.
+
+\section{Where the Rotation Can Be Removed}
+\label{sec:removal}
+
+The rotation of a pretrained model is removed for two reasons. Multi-head latent attention (MLA) \citep{deepseek2024v2} compresses the KV cache by absorbing part of the key projection into the query, which is possible only in planes that do not rotate, so a conversion must remove most rotations \citep{ji2025towards}. In long contexts, a layer without rotation retrieves a distant token as well as a close one \citep{yang2025rope}. In both cases the question is where this costs least (\cref{sec:app-motivation}).
+
+\subsection{Cost of the Edit}
+\label{sec:removal-cost}
+
+Let $\cU \subseteq [F]$ be the planes whose rotation is removed ($\zeta_j^f = 1$ for $f \in \cU$), let $A^\cU := \frac{1}{\sqrt{d_h}} \sum_{f \in \cU} A^f$ be their part of the matrix, and let $\tilde{A}$ be the edited matrix.
+
+\begin{proposition}[cost of the edit, from \cref{prop:removal-cost}]
+  \label{prop:removal-cost-body}
+  For fixed $x_0, \ldots, x_T$ and every $\cU \subseteq [F]$, the cost $C(\cU) := d(A, \tilde{A})^2$ satisfies
+  \begin{equation}
+    C(\cU) = \underbrace{d(A^\cU, \cS)^2}_{\text{positional dependence}} + \underbrace{\EE_i[\chi_i^2]}_{\text{token shift}},
+    \label{eq:removal-cost}
+  \end{equation}
+  with $\chi_i := \frac{1}{\sqrt{d_h}} \sum_{f \in \cU} \Real[w_i^f (\tilde{\zeta}^f - 1)]$.
+\end{proposition}
+
+The first term is the dependence on the position that the edit destroys. The second moves each row by a constant, because the edit fixes the phase at 1 and not at its mean: the shift alters only the preference between tokens, and it can exceed the first term (\cref{sec:app-removal-cost}).
+
+\textbf{The PSI rule.} Neglecting $\chi$ and the cross terms between planes, each plane that stops rotating adds $\frac{1}{d_h} d(A^f, \cS)^2$ to the cost. The \textbf{PSI rule} therefore keeps the rotation of the planes with the largest positional dependence, and the sum over the planes it removes is the \textbf{predicted cost} of a selection. The score needs a calibration and a sort, but no search over sets of planes, and, not being normalized, is comparable between heads and layers.
+
+\subsection{Predictions and Tests}
+\label{sec:plane-selection}
+
+\begin{table*}[t]
+  \caption{Rules to choose which planes of each KV head keep their rotation. Median increase of the loss (nats per token, no training) over the 28 settings, by fraction of planes that rotate. In parentheses, the settings where the rule loses more / the same / less than the PSI rule (95\% paired bootstrap intervals; not computed for the fastest planes). At $1/4$, EliteKV has a lower median than PSI but loses more in 20 paired comparisons. The last two rows distribute the same number of rotating planes with the PSI score.}
+  \label{tab:rule-comparison}
+  \vskip 0.1in
+  \centering
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}llllll@{}}
+    \toprule
+    Rule & What it scores & What it misses & $1/16$ & $1/8$ & $1/4$ \\
+    \midrule
+    Norms (MHA2MLA) & Budget & Positional fraction & 5.41 (28/0/0) & 5.02 (28/0/0) & 2.52 (28/0/0) \\
+    KL (MHA2MLA-VLM) & Change of the attention & Separation of the symbolic part & 4.91 (28/0/0) & 3.64 (28/0/0) & 1.28 (28/0/0) \\
+    Fastest (p-RoPE) & Frequency & Budget & 4.71 & 3.44 & 1.05 \\
+    EliteKV & Logits, by greedy search & Comparison between heads & 4.03 (16/10/2) & 2.35 (25/0/3) & 0.10 (20/0/8) \\
+    \midrule
+    PSI & Positional dependence & Cross terms and shift $\chi$ & 3.92 & 2.00 & 0.11 \\
+    PSI, per layer & Same, across layers & Same & 3.05 (0/0/28) & 0.86 (0/0/28) & 0.08 (1/3/24) \\
+    PSI, global & Same, across all heads & Same & 2.12 (0/0/28) & 0.48 (0/0/28) & 0.08 (3/6/19) \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics{04_planes/figures/paper_removal.pdf}
+  \caption{\textbf{The same quantity chooses planes, transfers across lengths and chooses layers.} WikiText-2 at 1024 tokens, one column per model (size in billions of parameters). (a) Increase of the loss when each rule keeps the rotation of an eighth of the planes (other fractions in \cref{tab:rule-comparison}). (b) Share of the quarter of the planes chosen at 16000 tokens that the 1024-token score also chooses, before and after changing only its phase factor. (c) Increase of the loss when a quarter of the layers stop rotating: one in four as in hybrid models, the first, the last, three random draws (range) and the PSI rule.}
+  \label{fig:removal}
+\end{figure*}
+
+\textbf{Setup.} We apply the exact edit to the seven models, in all layers at once and without training. Scores are calibrated on 1024-token windows of WikiText-2 \citep{merity2016pointer}, and the loss is measured on held-out WikiText-2 and on Python code, at 1024 and 4096 tokens, which gives 28 settings of model, corpus and length. Rules are compared with paired bootstrap intervals \citep{efron1987better}. A KV head is a key and value pair shared by several query heads.
+
+\textbf{Prediction 1. The norm and the frequency are not enough.} The norms of MHA2MLA measure the budget without its positional fraction, and the KL criterion of MHA2MLA-VLM also counts the symbolic component, which the edit need not destroy. Both should lose more than the PSI rule, and do in the 28 settings at every fraction (\cref{tab:rule-comparison}). Their orders of the planes are almost unrelated to that of PSI (Spearman of at most 0.17), and the norms keep mostly planes with $\sigma_{\zeta,f}^2 < \frac{1}{2}$, whose phase varies little (\cref{fig:slow-planes}). The fastest planes, with the fraction but not the budget, also have a larger mean loss in every setting. EliteKV, which measures the whole cost by greedy search, should instead behave like the PSI rule. It does: the orders almost coincide (Spearman between 0.92 and 0.97) and the losses are similar, those of EliteKV larger in most settings but smaller in all those of Qwen at 4096 tokens with $1/4$ of the planes. PSI thus approximates its order in closed form, 36 to 187 times faster (forward passes excluded).
+
+\textbf{Prediction 2. The predicted cost orders the losses.} The predicted cost should rank any selection. Within each model, over the rules of \cref{tab:rules} and the three fractions, its Spearman correlation with the loss is between 0.90 and 0.97 at 1024 tokens (\cref{fig:cost-loss}) and between 0.85 and 0.97 at 4096, lower in some Qwen models even when calibrated at that length. The fractions alone do not explain it: within each one, it is between 0.84 and 0.99 (ten selections, allocations included; WikiText-2, 1024 tokens).
+
+\textbf{Prediction 3. The score transfers across lengths.} In \cref{eq:budget-fraction} the length enters only through the phases, so a score calibrated at one length should give the score at any other length by replacing $\sigma_{\zeta,f}^2$. Transferred in this way from 1024 to 4096 or 16000 tokens, it selects, at $1/4$, between 92\% and 96\% of the planes that a calibration at that length selects, against 59\% to 86\% without the change (\cref{fig:removal}b). The length matters: planes chosen at 1024 tokens make the larger Qwen models fail \code{category}$(16384)$, and those chosen at 16000 recover much of the harm (\cref{fig:rule-tasks}).
+
+\textbf{Prediction 4. Rotation can be allocated across layers.} Since costs add up over heads in a common scale, distributing the same number of rotating planes where the positional dependence is largest should reduce the loss. We do it freely (global) or with the same number in all the KV heads of a layer (per layer), which an MLA cache admits directly. With $1/16$ and $1/8$ of the planes, both allocations lose less than every published rule in the 28 settings; with $1/4$, less than EliteKV in at least 22. Every rule still harms the model at $1/16$ and $1/8$ (\cref{tab:rule-comparison}), so this is a better starting point for a conversion, not a finished model.
+
+\textbf{Prediction 5. The cost selects layers and heads.} With $\cU = [F]$, the first term of \cref{eq:removal-cost} is the positional dependence of the whole head, so the layers and heads to edit are those where it is smallest. When a quarter of the layers stop rotating, the PSI rule loses less than one in four in the 28 settings, by a factor of 3.5 in geometric mean (\cref{fig:removal}c), than the first layers in all 28, and than random draws in 82 of 84 comparisons. The last layers are the strongest alternative: they lose less than the rule in 6 of the 28, all in the two smallest models, and the same in one (an edited model, not a hybrid trained with that pattern). The loss of removing a single layer also follows its score, with a Spearman correlation over the layers between 0.72 and 0.91 on WikiText-2 and between 0.35 and 0.92 on code. For KV heads, it also beats random draws (\cref{sec:app-heads-layers}).
+
+\textbf{Fine-tuning.} With a quarter of the planes rotating, training \code{Qwen2.5-0.5B} and \code{Qwen2.5-1.5B} (50 million tokens, one run per rule) shrinks the differences without erasing them. The gaps of the norms, the KL criterion and the fastest planes (only the norms in \code{Qwen2.5-1.5B}; EliteKV was not trained) to the intact model trained on the same tokens remain above that of the PSI rule in every evaluation. In \code{Qwen2.5-0.5B}, on WikiText-2 at 1024 tokens, the final gap is 0.017 nats with the PSI rule, against 0.036 with the fastest planes, the next best (\cref{fig:finetune}).
+
+\textbf{Where the predictions fail.} The summed cost does not order the choices of several layers in \code{Qwen2.5-3B} and \code{Qwen2.5-7B}. On \code{category}$(16384)$, with planes chosen at 1024 tokens, the rule loses less than the KL criterion only in two of the seven models, and more in the others. Across models, the disadvantage of the norms does not grow with the share of planes with $\sigma_{\zeta,f}^2 < \frac{1}{2}$ that they keep. Choosing heads by $P_h$, which loses the scale of the cost, is much worse only in the Llama models.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Four accounts of how attention heads use position and content are views of one decomposition. Trained heads are nearly additive, so the accounts of whole heads agree; those of planes each see one factor of a product, what the model learned times what the rotation fixes. The variance that makes a head positional is also an exact part of the cost, in the logits, of removing its rotation, and in most of our tests it ranks the harm to the model. A short calibration thus tells, before training, where a pretrained model can lose RoPE.
+
+\textbf{Limitations.} PSI fixes the vectors $x_t$, which already carry position, so it isolates what the encoding adds, not the effect of rerunning the model on a moved token. Counts over the 28 settings, which share models, are descriptive. Removing the rotation alone does not shrink the cache. No base model solves a positional or pure interaction task, so the causal test covers none. The relation of the cost to the loss is empirical and weakens at 4096 tokens and across several layers. Fine-tuning covers two small models and no low-rank compression.\label{body-end}
+
+% Only in the camera-ready version: \section*{Acknowledgements}
+
+% Required by ICML 2027, outside the page limit. The authors must check that it describes their actual use of these tools and how they verified the output.
+\section*{AI Disclosure Statement}
+
+Generative AI tools (large language model assistants) were used to write and debug experimental code, to check mathematical arguments, and to draft this manuscript in English from the working document of the authors. The authors take full responsibility for the content of the paper, including all claims, results, code and references.
+
+\section*{Impact Statement}
+
+This paper presents work whose goal is to advance the understanding of attention in language models and the efficiency of their inference. A better account of which information each head uses can make models easier to audit, and smaller caches reduce the cost of using them, which also lowers the barrier to any use of these models, beneficial or not. We do not identify other societal consequences that must be specifically highlighted here.
+
+\bibliography{references}
+\bibliographystyle{icml2027}
+
+\newpage
+\appendix
+\onecolumn
+% The appendix only: compact lists, pages that are not stretched, and no pages of figures alone.
+\renewcommand{\floatpagefraction}{0.95}
+\raggedbottom
+\setlist{topsep=0pt,partopsep=0pt,itemsep=2pt,parsep=0pt,beginpenalty=10000}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+
+\input{appendix_tasks}
+\input{appendix_decomposition}
+\input{appendix_rope}
+\input{appendix_removal}
+
+\end{document}

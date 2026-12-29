@@ -1,0 +1,27 @@
+# environment and secrets
+.venv/
+.env
+
+# caches, scratch and personal notes
+__pycache__/
+.ruff_cache/
+.DS_Store
+.temp/
+logs/
+todo.md
+
+# raw results live on the machine that computed them; only summaries are tracked
+experiments/*/results/*
+!experiments/*/results/summary.json
+!experiments/*/results/summary.npz
+
+# LaTeX by-products
+docs/paper/build/
+docs/paper/*.aux
+docs/paper/*.bbl
+docs/paper/*.blg
+docs/paper/*.fdb_latexmk
+docs/paper/*.fls
+docs/paper/*.log
+docs/paper/*.out
+docs/paper/*.synctex*

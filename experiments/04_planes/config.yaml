@@ -1,0 +1,36 @@
+# Removing the rotation without training, at three granularities: in each KV head the planes a rule chooses keep their rotation (partial RoPE), or every plane of the KV heads or layers a rule chooses loses it (heads and layers without rotation); rules are scored by the increase of the loss on held-out text and code at two lengths and, at one quarter, by the change of the answer log-likelihood on the answered prompts of the evaluated cases of the tasks. Scores come from 01_measure's calibration.
+models: [qwen2.5-0.5b, qwen2.5-1.5b, qwen2.5-3b, qwen2.5-7b, llama-3.2-1b-base, llama-3.2-3b-base, llama-3.1-8b-base]
+calibration_experiment: 01_measure  # source of <model>__calibration_<tokens> (scores per layer, KV head and plane; EliteKV's order)
+calibration_tokens: 1024  # the calibration pass of 01 the scores come from
+long_calibration_tokens: [4096, 16000]  # the passes of variance_<T>: our score on longer windows, over which planes slow at calibration_tokens rotate (`cor:context-length`)
+rules: [high, norm, mkl, elitekv, bound, variance, cost, quadratic, variance_4096, variance_16000, transported_4096, transported_16000, global, per_layer, global_cost, per_layer_cost, per_layer_norm, per_layer_mkl, quota_cost, quota_norm, quota_mkl, quota_elitekv, quota_high]  # `tab:rules`: high (fastest planes), norm (MHA2MLA), mkl (MHA2MLA-VLM), elitekv (RoPElite); ours: bound, variance, cost (the exact cost of removing each plane alone, chi included), quadratic (the greedy order of the full quadratic cost, cross terms included), variance_<T>, transported_<T> (the short calibration transported to T tokens, `cor:context-length`); and the allocations of `sec:allocation`: global (the variance score over the whole model, as many rotated planes in all) and per_layer (as many, the same number in every KV head of a layer, so implementable in an MLA cache); global_<s>, per_layer_<s>, the same allocations with score s; quota_<s>, the quotas of per_layer filled in each KV head by score s (separates the score from the allocation)
+fractions: [0.0625, 0.125, 0.25]  # fraction of the planes of each KV head that keep their rotation
+task_rules: [high, norm, mkl, elitekv, bound, variance, cost, variance_4096, variance_16000, transported_16000, global, per_layer]  # the plane rules also scored on the tasks
+cost_rules: [high, norm, mkl, elitekv, bound, variance, cost, variance_4096, variance_16000]  # the selections over which predicted_cost and task_cost correlate cost and loss (fixed, so that rules added later do not change them)
+fraction: 0.25  # the plane fraction (one of fractions) and head fraction (one of head_fractions) whose plans are also scored on the tasks; the plane fraction of share_below, transport and norm_to_variance
+head_rules: [variance, cost, ph, high_variance, random_0, random_1, random_2]  # variance: lowest position-dependent variance summed over the query heads of the KV head (ours); cost: lowest exact cost of removing every plane, chi included (ours); ph: lowest positional ratio, the largest over the non-sink query heads, KV heads of sinks only last; high_variance: the opposite control; random_<i>: draws fixed by the seed
+head_fractions: [0.25, 0.5]  # fraction of the KV heads that lose their rotation
+layer_rules: [variance, cost, interleaved, first, last, random_0, random_1, random_2]  # variance: lowest position-dependent variance summed over the heads of the layer (ours); cost: lowest exact cost summed over them (ours); interleaved: every round(1 / layer_fraction)-th layer, the pattern of hybrid RoPE-NoPE models; first, last: the first or last layers; random_<i>
+layer_fraction: 0.25  # fraction of the layers that lose their rotation
+single_layers: true  # also each layer alone, on the text at the shortest length: does its cost follow its summed variance? Then the measured baseline: the layer_fraction of the layers of lowest cost alone on measured_key
+measured_key: wiki_1024
+text: {wiki: {source: wikitext_test, span: [0.5, 1.0]}, code: {source: stdlib}}  # evaluation corpora (second half of the WikiText-2 test set, Python source)
+text_n: 16  # windows per corpus and length
+text_tokens: [1024, 4096]
+tasks: {index: [12, 1024, 4096, 16384], category: [12, 1024, 4096, 16384], last_category: [12, 1024, 4096, 16384], successor: [12, 1024, 4096, 16384], fixed_point: [12]}  # the lengths N of each task; a case is <task>_<N>
+n: {12: 32, 1024: 50, 4096: 50, 16384: 50}  # prompts per case, by N
+chance_factor: 3  # a case is scored under every plan when the intact model's accuracy is at least this times its chance level (`sec:accuracy`)
+answered_only: true  # the plans are scored on the prompts the intact model answers
+compared: [[variance, norm], [variance, mkl], [variance, elitekv], [variance, cost], [cost, elitekv], [variance, variance_4096], [variance, variance_16000], [variance, global], [global, elitekv], [variance, per_layer], [per_layer, elitekv], [variance, high], [cost, quadratic], [variance_16000, transported_16000], [per_layer, per_layer_norm], [per_layer, per_layer_mkl], [per_layer_cost, cost], [quota_norm, norm], [quota_mkl, mkl], [quota_elitekv, elitekv], [quota_high, high], [per_layer, quota_elitekv]]  # paired differences of the increase of the loss with bootstrap intervals over windows
+long_text: {tokens: 16384, n: 8, rules: [variance, variance_16000, transported_16000, cost, per_layer, elitekv, mkl, norm], compared: [[variance_16000, elitekv], [variance_16000, mkl], [variance_16000, norm], [transported_16000, elitekv], [variance, variance_16000], [per_layer, elitekv]]}  # the loss at the longest task length, at fraction, on fewer windows
+chunk: {default: 256, qwen2.5-7b: 32, llama-3.1-8b-base: 32}  # queries per chunk of the edited attention (exact; bounds memory at long contexts)
+norm_slow: {rules: [norm, mkl, elitekv, variance, variance_4096, variance_16000], threshold: 0.5}  # share of the planes each rule keeps whose sigma_zeta^2 is below threshold
+check: {tokens: 96, tolerance: 1.0e-5}  # window length; largest deviation of the logits with every plane kept
+seed: 0
+n_boot: 10000
+device: auto
+dtype: float32
+mlp_chunk: 2048  # tokens per MLP call (exact; bounds memory on long sequences)
+gpus: 1
+figures: {rules: [variance, cost, bound, elitekv, mkl, norm, high, variance_4096, variance_16000], keys: [wiki_1024, wiki_4096]}  # rules of the models and tasks figures (those in the summary); keys: corpora and lengths of the models figure
+smoke: {models: [tiny-llama], device: cpu, text_n: 2, text_tokens: [64, 128], measured_key: wiki_64, long_text: {tokens: 256, n: 2, rules: [variance, variance_16000, transported_16000, cost, per_layer, elitekv, mkl, norm], compared: [[variance_16000, elitekv], [per_layer, elitekv]]}, tasks: {index: [12], category: [12, 64], fixed_point: [12]}, n: {12: 2, 64: 2}, chance_factor: 0.0, answered_only: false, chunk: {default: 16}, check: {tokens: 48, tolerance: 1.0e-6}, n_boot: 50, mlp_chunk: 32, layer_fraction: 0.5, figures: {rules: [variance, cost, bound, elitekv, mkl, norm, high, variance_4096, variance_16000], keys: [wiki_64, wiki_128]}}

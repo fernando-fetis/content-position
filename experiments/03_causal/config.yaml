@@ -1,0 +1,21 @@
+# The parts each kind of head uses, causally: in a group of heads every context logit is replaced by the diagonal of the counterfactual matrix with some parts removed, and the model is evaluated on the tasks and on text. Groups come from 01_measure's calibration.
+models: [qwen2.5-0.5b, qwen2.5-1.5b, qwen2.5-3b, qwen2.5-7b, llama-3.2-1b-base, llama-3.2-3b-base, llama-3.1-8b-base]
+calibration_experiment: 01_measure  # source of the head table (variances of the parts, attention on the first token per head)
+calibration: calibration_text  # its raw result: prompts of text(4096) from the PG-19 validation books, measured at their last token
+edits: {no_position: s, no_symbolic: p, no_interaction: ps}  # name: the components kept besides mu (s symbolic, p positional, e interaction); the nearest symbolic, positional and additive matrix
+fractions: [0.1, 0.25]  # group sizes psi, as fractions of the non-sink heads
+tasks: {index: [12, 1024, 4096], category: [12, 1024, 4096], last_category: [12, 1024, 4096], fixed_point: [12], successor: [12, 1024, 4096]}  # lengths N of each task; at 16384 the edits, float64 with quadratic cost, are too slow
+n: {12: 64, 1024: 50, 4096: 50}  # prompts per case, by N
+chance_factor: 3  # a case is evaluated under the edits when the accuracy of the intact model is at least this times its chance level (`sec:accuracy`)
+answered_only: true  # the edits are evaluated on the prompts the intact model answers
+n_boot: 10000
+text_n: 16  # prompts of text, from the PG-19 test books
+text_tokens: 1024  # tokens per prompt of text
+chunk: 64  # queries per chunk of the edited heads
+check_tokens: 128  # tokens of the text prompt of the check stage
+seed: 0
+device: auto
+dtype: float32
+mlp_chunk: 2048  # tokens per MLP call (exact; bounds memory on long sequences)
+gpus: 1
+smoke: {models: [tiny-llama], device: cpu, fractions: [0.25], tasks: {index: [12], category: [12, 64], fixed_point: [12]}, n: {12: 4, 64: 2}, chance_factor: 0.0, answered_only: false, n_boot: 50, text_n: 2, text_tokens: 64, check_tokens: 48}

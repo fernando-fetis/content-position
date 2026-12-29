@@ -1,0 +1,235 @@
+\section{Decomposition of the Counterfactual Matrix}
+\label{sec:app-decomposition}
+
+Throughout this section, $A \in \cM_{T-1}(\RR)$ is the counterfactual matrix of a head $h$ on an input $(x_0, \ldots, x_T)$, with components $\mu \in \RR$, $p, s \in \RR^{T-1}$ and $\epsilon \in \cM_{T-1}(\RR)$ (\cref{eq:components}).
+
+\subsection{Components}
+\label{sec:app-components}
+
+\begin{proposition}[variance decomposition]
+  \label{prop:variance-decomposition}
+  \leavevmode
+  \begin{enumerate}
+    \item \textbf{Zero means.} $\EE_j[p_j] = \EE_i[s_i] = 0$. Moreover, $\EE_i[\epsilon_{ij}] = 0$ for all $j \in [T-1]$ and $\EE_j[\epsilon_{ij}] = 0$ for all $i \in [T-1]$.
+    \item \textbf{Orthogonality.} As random variables of $(i, j)$, $p_j$, $s_i$ and $\epsilon_{ij}$ are pairwise uncorrelated. In particular, $\Var_{i,j}(A_{ij}) = \Var_j(p_j) + \Var_i(s_i) + \Var_{i,j}(\epsilon_{ij})$.
+    \item \textbf{Pure cases.} The head is purely positional if and only if all the columns of $A$ are constant, and purely symbolic if and only if all its rows are constant.
+  \end{enumerate}
+\end{proposition}
+
+\begin{proposition}[additive encodings]
+  \label{prop:additive-encodings}
+  If there are functions $L_\mathrm{p} : [T-1] \to \RR$ and $L_\mathrm{s} : \RR^{d_\mathrm{model}} \to \RR$ such that $L(x, j) = L_\mathrm{p}(j) + L_\mathrm{s}(x)$ for every symbol $x$ and every position $j \in [T-1]$, then the head is additive and, for all $i, j \in [T-1]$,
+  \begin{equation*}
+    \mu = \EE_t[L_\mathrm{p}(t)] + \EE_t[L_\mathrm{s}(x_t)], \quad p_j = L_\mathrm{p}(j) - \EE_t[L_\mathrm{p}(t)], \quad s_i = L_\mathrm{s}(x_i) - \EE_t[L_\mathrm{s}(x_t)].
+  \end{equation*}
+\end{proposition}
+
+The logits of NoPE, ALiBi and T5 are, respectively, $\frac{1}{\sqrt{d_h}} \inner{q}{k(x)}$, $\frac{1}{\sqrt{d_h}} \inner{q}{k(x)} - m_h (T - j)$, with a fixed slope $m_h > 0$, and $\inner{q}{k(x)} + r_{I(T-j)}$, where $r$ is a learned vector and $I(u)$ the index of the interval of distances that contains $u$.
+
+\begin{corollary}[components of NoPE, ALiBi and T5]
+  \label{cor:additive-components}
+  Let $\tilde{k} := \EE_t[k(x_t)]$. Heads with NoPE, ALiBi and T5 are additive and, for all $i, j \in [T-1]$,
+  \begin{align*}
+    \text{NoPE:} \quad & p_j = 0, & s_i &= \tfrac{1}{\sqrt{d_h}} \inner{q}{k(x_i) - \tilde{k}}, \\
+    \text{ALiBi:} \quad & p_j = m_h \bigl(j - \tfrac{T}{2}\bigr), & s_i &= \tfrac{1}{\sqrt{d_h}} \inner{q}{k(x_i) - \tilde{k}}, \\
+    \text{T5:} \quad & p_j = r_{I(T-j)} - \EE_t[r_{I(t)}], & s_i &= \inner{q}{k(x_i) - \tilde{k}}.
+  \end{align*}
+\end{corollary}
+
+\begin{proposition}[readings of the interaction]
+  \label{prop:interaction-readings}
+  \leavevmode
+  \begin{enumerate}
+    \item \textbf{Profiles.} Let $p_j^{(i)} := A_{ij} - \EE_t[A_{it}]$ be the positional profile of the symbol $x_i$ and $s_i^{(j)} := A_{ij} - \EE_t[A_{tj}]$ the symbolic profile of the position $j$. Then $\epsilon_{ij} = p_j^{(i)} - p_j = s_i^{(j)} - s_i$ and
+    \begin{equation*}
+      \Var_{i,j}(\epsilon_{ij}) = \EE_j\bigl[\Var_i(p_j^{(i)})\bigr] = \EE_i\bigl[\Var_j(s_i^{(j)})\bigr].
+    \end{equation*}
+    In particular, the head is additive if and only if all the symbols have the same positional profile, which happens if and only if all the positions have the same symbolic profile.
+    \item \textbf{Contrast.} Let $i_1, i_2, j_1, j_2$ be independent and uniform on $[T-1]$, and let $\xi := (A_{i_1 j_2} - A_{i_1 j_1}) - (A_{i_2 j_2} - A_{i_2 j_1})$ be how much more the symbol $i_1$ gains than the symbol $i_2$ when moving from position $j_1$ to $j_2$. Then $\xi$ depends on $A$ only through $\epsilon$ and $\Var_{i_1, i_2, j_1, j_2}(\xi) = 4 \Var_{i,j}(\epsilon_{ij})$.
+  \end{enumerate}
+\end{proposition}
+
+\begin{proposition}[interaction small in variance]
+  \label{prop:small-interaction}
+  For every sufficiently large $T \in \NN$ there is a matrix $A \in \cM_{T-1}(\RR)$, depending on $T$, whose components satisfy $\norm{p}_\infty, \norm{s}_\infty \leq 1$ and $\frac{\Var_{i,j}(\epsilon_{ij})}{\Var_{i,j}(A_{ij})} \to 0$ as $T \to \infty$, with the following property. If $\lambda_t = A_{tt}$ for $t \in [T-1]$, the logits $\lambda_0, \lambda_T$ are bounded by a constant independent of $T$ and $\alpha := \softmax(\lambda_0, \ldots, \lambda_T)$, then
+  \begin{itemize}
+    \item $\alpha_1 \to 1$ as $T \to \infty$;
+    \item if each $\lambda_t$, $t \in [T-1]$, is replaced by $\lambda_t - \epsilon_{tt}$, then $\norm{\alpha}_\infty \to 0$ as $T \to \infty$.
+  \end{itemize}
+\end{proposition}
+
+\subsection{Distances}
+\label{sec:app-distances}
+
+\begin{proposition}[distance to pure matrices]
+  \label{prop:distance-to-pure}
+  Let $\cP$, $\cS$ and $\cP + \cS$ be the subspaces of $\cM_{T-1}(\RR)$ of the positional matrices $(f(j))_{ij}$, the symbolic matrices $(g(i))_{ij}$ and the additive matrices $(f(j) + g(i))_{ij}$, with $f, g : [T-1] \to \RR$. For $\mathcal{C} \in \{\cP, \cS, \cP + \cS\}$, let $d(A, B)^2 := \EE_{i,j}[(A_{ij} - B_{ij})^2]$ and $d(A, \mathcal{C})^2 := \min_{B \in \mathcal{C}} d(A, B)^2$. Then:
+  \begin{enumerate}
+    \item \textbf{Closest pure matrices.}
+    \begin{align*}
+      \argmin_{B \in \cP} d(A, B) &= (\mu + p_j)_{ij}, & d(A, \cP)^2 &= \Var_i(s_i) + \Var_{i,j}(\epsilon_{ij}), \\
+      \argmin_{B \in \cS} d(A, B) &= (\mu + s_i)_{ij}, & d(A, \cS)^2 &= \Var_j(p_j) + \Var_{i,j}(\epsilon_{ij}), \\
+      \argmin_{B \in \cP + \cS} d(A, B) &= (\mu + p_j + s_i)_{ij}, & d(A, \cP + \cS)^2 &= \Var_{i,j}(\epsilon_{ij}).
+    \end{align*}
+    \item \textbf{Ratios.} If $A$ is not constant,
+    \begin{equation*}
+      P_h = \frac{d(A, \cS)^2}{d(A, \cS)^2 + d(A, \cP)^2}, \quad S_h = \frac{d(A, \cP)^2}{d(A, \cS)^2 + d(A, \cP)^2}.
+    \end{equation*}
+    In particular, $P_h = 1$ if and only if $A \in \cP$, $S_h = 1$ if and only if $A \in \cS$, and $P_h > S_h$ if and only if $d(A, \cP) < d(A, \cS)$.
+    \item \textbf{Orthogonal decomposition.} With the inner product $\inner{A}{B} := \EE_{i,j}[A_{ij} B_{ij}]$, let $\cM_0$ be the subspace of matrices with $\EE_{i,j}[A_{ij}] = 0$ and $\cE \subset \cM_0$ that of the matrices whose rows and columns all have mean 0. Then $\cM_0 = (\cP \cap \cM_0) \oplus (\cS \cap \cM_0) \oplus \cE$, a direct and orthogonal sum with dimensions $T - 2$, $T - 2$ and $(T-2)^2$.
+  \end{enumerate}
+\end{proposition}
+
+\cref{fig:distances} depicts this result.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.62]{distances.pdf}
+  \caption{Representation of \cref{prop:distance-to-pure} with the constant matrix $(\mu)_{ij}$ at the origin. The positional, symbolic and interaction directions are orthogonal, and the additive matrices form the gray plane. The closest matrices to $A$ are its orthogonal projections on each subspace, with the right angles marked.}
+  \label{fig:distances}
+\end{figure}
+
+\subsection{Earlier Measures}
+\label{sec:app-prior-measures}
+
+\begin{corollary}[correlation of the additive fit]
+  \label{cor:additive-fit-correlation}
+  If $\Var_j(p_j) + \Var_i(s_i) > 0$, the Pearson correlation between $A_{ij}$ and its additive projection $\mu + p_j + s_i$, with $(i, j)$ uniform on $[T-1]^2$, is $\sqrt{1 - (b_h)_3}$.
+\end{corollary}
+
+\begin{definition}[deviations, \citealt{urrutia2026decoupling}]
+  \label{def:deviations}
+  The deviations of a head are $D_\mathrm{pos} := \EE_{i,j}[(A_{ij} - A_{jj})^2]$ and $D_\mathrm{sym} := \EE_{i,j}[(A_{ij} - A_{ii})^2]$. The head is positional, in their sense, if $D_\mathrm{pos} = 0$, and symbolic if $D_\mathrm{sym} = 0$, and its normalized behavior is $\frac{D_\mathrm{sym}}{D_\mathrm{pos} + D_\mathrm{sym}}$ when the denominator is not zero.
+\end{definition}
+
+\begin{proposition}[deviations and components]
+  \label{prop:deviations-components}
+  \leavevmode
+  \begin{enumerate}
+    \item \textbf{General case.} For every head and every input,
+    \begin{equation*}
+      D_\mathrm{pos} = d(A, \cP)^2 + \EE_t[(s_t + \epsilon_{tt})^2], \quad D_\mathrm{sym} = d(A, \cS)^2 + \EE_t[(p_t + \epsilon_{tt})^2].
+    \end{equation*}
+    \item \textbf{Additive heads.} If $\epsilon = 0$, then $D_\mathrm{pos} = 2 d(A, \cP)^2$, $D_\mathrm{sym} = 2 d(A, \cS)^2$ and, if $A$ is not constant, $\frac{D_\mathrm{sym}}{D_\mathrm{pos} + D_\mathrm{sym}} = P_h$.
+  \end{enumerate}
+\end{proposition}
+
+\citet{urrutia2026decoupling} prove the exclusion principle $\Var_t(\lambda_t) \leq D_\mathrm{pos} + D_\mathrm{sym}$, with $t$ uniform on $[T-1]$. The following result refines it with a tighter upper bound and a lower bound.
+
+\begin{proposition}[strong exclusion principle]
+  \label{prop:strong-exclusion}
+  For every head and every input,
+  \begin{equation*}
+    \frac{1}{2} \Bigl(\sqrt{D_\mathrm{pos}} - \sqrt{D_\mathrm{sym}}\Bigr)^2 \leq \Var_t(\lambda_t) \leq \frac{1}{2} \Bigl(\sqrt{D_\mathrm{pos}} + \sqrt{D_\mathrm{sym}}\Bigr)^2 \leq D_\mathrm{pos} + D_\mathrm{sym},
+  \end{equation*}
+  and the last inequality is an equality if and only if $D_\mathrm{pos} = D_\mathrm{sym}$.
+\end{proposition}
+
+\cref{fig:simplex} shows the behavior of the heads of one model on the six tasks.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{01_measure/figures/simplex_suite.pdf}
+  \caption{Behavior $b_h$ of the non-sink heads of \code{Qwen2.5-7B} (one point per head) on the six tasks. The color is the relative depth of the layer, and the dashed line marks $P_h = S_h = \frac{1}{2}$. Almost all the heads lie near the edge between the positional and symbolic vertices.}
+  \label{fig:simplex}
+\end{figure}
+
+On \code{text}$(1024)$, the heads of the first layers tend to be more positional and those of the last layers more symbolic, as \citet{urrutia2026decoupling} observe; on the five list tasks this trend is weak. The order of the heads depends little on leaving positions 0 and $T$ out of the context: with the counterfactual matrix over $\{0, \ldots, T\}$, the ratio has $\rho_\mathrm{S} \geq 0.97$ with $P_h(D)$ over $\cH(D)$, in the seven models and all the tasks.
+
+In the seven models and the six tasks of \cref{fig:urrutia}, the normalized behavior, computed with the deviations averaged over prompts, and $P_h(D)$ have $\rho_\mathrm{S} \geq 0.998$ over $\cH(D)$. At most 2.5\% of the heads lie on opposite sides of $\frac{1}{2}$, all at a distance from it smaller than 0.061.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{01_measure/figures/measure_suite.pdf}
+  \caption{Difference between the normalized behavior of \citet{urrutia2026decoupling} and $P_h(D)$, against $P_h(D)$, for the non-sink heads of \code{Qwen2.5-7B} on the six tasks of \cref{fig:simplex}. The color is the interaction fraction $b_h(D)_3$. Both measures coincide on the dashed line, and the heads on opposite sides of $\frac{1}{2}$ lie in the gray regions.}
+  \label{fig:urrutia}
+\end{figure}
+
+\subsection{Pure Tasks}
+\label{sec:app-pure-tasks}
+
+We consider an isolated head that receives symbols of a finite vocabulary $\cV$, with one key $k(v) \in \RR^{d_h}$ for each $v \in \cV$ and a fixed query. We use only the logits of the context, since those of positions $0$ and $T$ do not change how the attention is distributed within it.
+
+\begin{definition}[idealized task]
+  \label{def:idealized-task}
+  An idealized task $D$ is a distribution $p_D(X, y)$ over pairs of a context $X = (X_1, \ldots, X_{T-1}) \in \cV^{T-1}$ and its answer $y \in [T-1]$, the position to which the query must attend. A head solves $D$ if, for every pair with $p_D(X, y) > 0$, $L(X_y, y) > L(X_t, t)$ for all $t \in [T-1] \setminus \{y\}$.
+\end{definition}
+
+\begin{definition}[pure task]
+  \label{def:pure-task}
+  An idealized task $D$ is \textbf{purely positional} if some head solves $D$ and is purely positional in every context of $D$, and every head that solves $D$ has $p \neq 0$ in every context of $D$. \textbf{Purely symbolic} tasks and tasks \textbf{of pure interaction} are defined likewise with $s \neq 0$ and $\epsilon \neq 0$.
+\end{definition}
+
+\begin{proposition}[examples of pure tasks]
+  \label{prop:pure-tasks}
+  Let $T \geq 4$ and let $\cV$ be a finite vocabulary.
+  \begin{enumerate}
+    \item \code{shift}. Given $u_0 \in [T-1]$, let $D$ be the task whose contexts have independent symbols $X_t \sim \unif(\cV)$ and whose answer is $y = T - u_0$. Then $D$ is purely positional.
+    \item \code{search}. Given a nonempty set of target symbols $\mathcal{B} \subsetneq \cV$, let $D$ be the task with answer $y \sim \unif([T-1])$ and independent symbols $X_y \sim \unif(\mathcal{B})$ and $X_t \sim \unif(\cV \setminus \mathcal{B})$ for $t \neq y$. Then $D$ is purely symbolic.
+    \item \code{fixed point}. For $\cV = \{v_1, \ldots, v_{T-1}\}$, let $D$ be the task with context $X_t = v_{\pi(t)}$, where $\pi$ is uniform on the permutations of $[T-1]$ with exactly one fixed point, whose answer is that fixed point. Then $D$ is of pure interaction. In particular, no additive head solves it.
+  \end{enumerate}
+\end{proposition}
+
+\textbf{Training.} The proposition does not say that a head trained on a pure task ends at its vertex, since it could also place variance in other components. We train one RoPE head with $d_h = 32$, without values or output projection, whose parameters are the query and one key per symbol, with $T - 1 = 30$ and $\abs{\cV} = 30$, $u_0 = 5$ in \code{shift} and $\abs{\mathcal{B}} = 1$ in \code{search}. The frequencies are the geometric progression $\theta_f = 10^{\frac{1-f}{4}}$, for which a pure solution is not guaranteed, or the arithmetic progression $\theta_f = \frac{2\pi(f-1)}{T-1}$, for which it exists (\cref{prop:harmonic-rope}). We minimize the cross-entropy between the attention over the context and the answer with Adam \citep{kingma2015adam}, with learning rate 0.01 and cosine decay to 0, for 3000 steps with batches of 256 new contexts, and initialize the parameters with independent normal entries of standard deviation 0.3. With five seeds, this gives 30 heads, evaluated on 2000 test contexts. The coordinate of the vertex exceeds 0.9 from step 100 on (\cref{fig:pure-tasks}). Without the component of the vertex, the heads solve at most 5\% of the test contexts, except in \code{search} with the arithmetic progression, where they solve between 19\% and 29\%. At the start of training, almost all heads lie near the edge between the symbolic and interaction vertices, as expected from random keys, which share no direction (\cref{sec:app-plane-components}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.68]{02_toy_heads/figures/pure_tasks.pdf}
+  \caption{RoPE heads trained on the three tasks of \cref{prop:pure-tasks}, with five seeds per task and set of frequencies. (a, b, c) Trajectory of $b_h \in \Delta^3$ during training, from the gray dot to $b_h$ in the test contexts, with the geometric (blue, filled) and the arithmetic progression (red, hollow). (d, e) Coordinate of the vertex of the task during training with the geometric (d) and arithmetic progression (e): median and range over the seeds. (f) Fraction of the test contexts solved by the intact head, with only $\mu$ and the component of the vertex, and without that component (filled, geometric; hollow, arithmetic).}
+  \label{fig:pure-tasks}
+\end{figure}
+
+\subsection{Stability and Consistency}
+\label{sec:app-consistency}
+
+Let $\cD_N$ be the set of the measured tasks of length $N$ and $\cD := \bigcup_N \cD_N$. For each model, $\cH^* := \bigcap_{D \in \cD} \cH(D)$ is the set of heads that are not sinks in any task, which keeps between 38\% (\code{Llama-3.1-8B}) and 79\% (\code{Qwen2.5-1.5B}) of the heads, and $P(D) := (P_h(D))_{h \in \cH^*}$. With $h$ uniform on $\cH^*$ and $D$ uniform on $\cD_N$, independent, the indicators of \cref{fig:stability} are:
+\begin{itemize}
+  \item \textbf{Consistency within a task.} $\rho_\mathrm{intra}(D) := \EE_{(E_1, E_2)}[\rho_\mathrm{S}(P(E_1), P(E_2))]$, where $(E_1, E_2)$ is a uniform partition of the prompts of $D$ into two halves, estimated with 50 partitions.
+  \item \textbf{Consistency between tasks.} $\rho_\mathrm{inter}(D_1, D_2) := \rho_\mathrm{S}(P(D_1), P(D_2))$, and its mean $\overline{\rho}_\mathrm{inter}(\cD_N)$ over the pairs of distinct tasks of $\cD_N$.
+  \item \textbf{Variation between heads.} By the law of total variance, $\Var_{h,D}(P_h(D)) = \Var_h(\EE_D[P_h(D)]) + \EE_h[\Var_D(P_h(D))]$, and $\eta^2(\cD_N) := \frac{\Var_h(\EE_D[P_h(D)])}{\Var_{h,D}(P_h(D))}$ is the fraction due to differences between heads.
+  \item \textbf{Deviation between tasks.} $\sigma_\mathrm{task}(\cD_N) := \med_{h \in \cH^*} \sqrt{\Var_D(P_h(D))}$, in the units of $P_h$.
+  \item \textbf{Consistency of class.} $c_\mathrm{class}(\cD_N)$, the fraction of the heads of $\cH^*$ whose class (positional if $P_h > 0.8$, symbolic if $P_h < 0.2$, mixed otherwise) is the same in every task of $\cD_N$.
+\end{itemize}
+
+For $N = 12$, $\sigma_\mathrm{task}(\cD_{12})$ lies between 0.059 and 0.114, enough to move many heads across the thresholds. Much of this deviation comes from \code{text}$(12)$, whose prompts have 12 tokens, against about 80 in the list tasks of $\cD_{12}$, so it mixes a change of format, from a list to a text, with one of length. These indicators cover all the tasks, whether or not the model solves them, since $P_h(D)$ describes the logits on the prompts of $D$ regardless of the generated answer. Most of the variation of $P_h$ is between heads and not between tasks: $\eta^2(\cD_{12})$ lies between 0.73 and 0.89. With $N \in \{1024, 4096, 16384\}$, between 52\% and 75\% of the heads keep their class.
+
+\textbf{Lists and text.} The variation between tasks of the same length comes mostly from the format of the prompt and not from the question. With $N \in \{1024, 4096, 16384\}$, the mean of $\rho_\mathrm{inter}$ over the pairs of list tasks is at least 0.96 in the seven models, whereas between a list task and \code{text}$(N)$ it lies between 0.77 and 0.93, and is lower than the former in every model and length. Questions of different types about a list thus order the heads almost equally, and the order changes more from a list to natural text.
+
+\textbf{Length.} The order of the heads changes more between $N = 12$ and $N \in \{4096, 16384\}$ than between the last two (\cref{fig:stability}f), and so does the level of $P_h$, as \cref{cor:long-contexts} leads us to expect: its mean over $\cH^*$ grows from $N = 1024$ to $4096$ and from $4096$ to $16384$ in the seven models and the five tasks measured at every length. From $N = 12$ to $1024$ it does not grow in 8 of the 35 combinations of task and model, although it does in all of them from $N = 12$ to $4096$. For this reason, the indicators compare only tasks of the same length.
+
+\textbf{Sink threshold.} These conclusions hold when the sink heads are defined with a threshold of 0.6 or 0.9 instead of 0.8, although the largest share of sink heads in a task goes from 51\% to 88\% and 30\%, respectively: with both thresholds, $\rho_\mathrm{intra}(D) \geq 0.98$ and, for every $N$, $\overline{\rho}_\mathrm{inter}(\cD_N) \geq 0.84$ and $\eta^2(\cD_N) \geq 0.76$. With 0.6, however, $\cH^*$ keeps less than 10\% of the heads of \code{Llama-3.2-3B} and \code{Llama-3.1-8B}, so in these two models the result describes few heads.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{01_measure/figures/stability_suite.pdf}
+  \caption{Stability and consistency of $P_h$ in the seven models, over the heads of $\cH^*$. Top, one row per model and one color per length $N$: (a) consistency within each task (one point per task, logit scale), (b) mean consistency between tasks, (c) fraction of the variation of $P_h$ due to differences between heads, (d) median deviation of $P_h$ between tasks and (e) fraction of heads that keep their class. Larger values indicate more stability, except in (d). Bottom, for each model: (f) consistency between each pair of measured tasks, grouped by $N$; (g) range of $P_h(D)$ of each head over $\cD_{12}$, with the heads sorted by their mean (black line). The color is the class of the head if it is the same in all these tasks, and the dashed lines are the thresholds 0.2 and 0.8.}
+  \label{fig:stability}
+\end{figure}
+
+\subsection{Causal Effect of the Components}
+\label{sec:app-causal}
+
+\textbf{Groups.} The ratios, interaction fractions, variances and sinks are measured on a calibration set $D_\mathrm{cal}$ of 16 prompts of \code{text}$(4096)$ from the validation set of PG-19. For $\psi \in \{0.1, 0.25\}$ and $M_\psi$ the closest integer to $\psi \abs{\cH(D_\mathrm{cal})}$, the groups are the $M_\psi$ heads of $\cH(D_\mathrm{cal})$ of largest $P_h$ ($G_\mathrm{pos}^\psi$), of largest $S_h$ ($G_\mathrm{sym}^\psi$), of largest $b_h(D_\mathrm{cal})_3$ among the heads outside the previous two ($G_\mathrm{int}^\psi$) and at random ($G_\mathrm{rand}^\psi$), and all the heads of $\cH(D_\mathrm{cal})$ ($G_\mathrm{all}$).
+
+\textbf{Edits.} At every query in a position $r \geq 2$, with the components of the counterfactual matrix of that query, an edit that keeps the components $\cK \subset \{p, s, \epsilon\}$ replaces each context logit $\lambda_t$, $t \in [r-1]$, by
+\begin{equation*}
+  \tilde{\lambda}_t := \mu + \ind_{p \in \cK} \, p_t + \ind_{s \in \cK} \, s_t + \ind_{\epsilon \in \cK} \, \epsilon_{tt},
+\end{equation*}
+and keeps those of positions $0$ and $r$. We use $\cK = \{s\}$, $\{p\}$ and $\{p, s\}$.
+
+\textbf{Damage.} For a prompt $X$, let $\ell(X)$ be the log-likelihood of its answer or, on \code{text}$(1024)$ (16 prompts), the mean log-likelihood per token, and $\ell_{\cK, G}(X)$ the same under the edit $\cK$ of the heads of $G$. The damage is $\Delta\ell(\cK, G) := \EE_X[\ell(X) - \ell_{\cK, G}(X)]$, so positive values mean that the edit harms the model. Each task is evaluated separately, and only in the models that solve it, that is, with an accuracy of at least 0.9 over 64 prompts for $N = 12$, 32 for $N = 1024$ and 10 for $N = 4096$.
+
+\textbf{Controls.} The variance that an edit removes from a head is
+\begin{equation*}
+  r_\cK(h) := \EE_{X \sim \unif(D_\mathrm{cal})}\bigl[\Var_{i,j}(\epsilon_{ij}) + \ind_{p \notin \cK} \Var_j(p_j) + \ind_{s \notin \cK} \Var_i(s_i)\bigr].
+\end{equation*}
+The control $C_\cK(G)$ takes the heads of $G$ from largest to smallest $r_\cK$ and assigns to each one the head of $\cH(D_\mathrm{cal}) \setminus G$, not yet assigned, with the closest $\log r_\cK$. If an edit harms $G$ more than $C_\cK(G)$, the damage is due to which heads are edited and not only to how much their logits change. For $\psi = 0.25$ the matching is only approximate, since the most extreme heads of a group have no similar heads outside it.
+
+\textbf{Results.} \cref{fig:causal-suite} shows every group and task. The seven models solve \code{category}$(4096)$, four solve \code{successor}$(4096)$ (\code{Qwen2.5-3B}, \code{Qwen2.5-7B}, \code{Llama-3.2-3B} and \code{Llama-3.1-8B}) and two solve \code{last category}$(12)$ (\code{Llama-3.2-3B} and \code{Llama-3.1-8B}). With the text and the two group sizes, these are the 40 combinations of \cref{sec:validation}. Removing the interaction harms $G_\mathrm{int}^\psi$ more than its control in only 18 of them. On the tasks with $N = 4096$, removing the interaction from all the heads at once costs at most 3.8 nats, against at least 17.9 nats when removing the symbolic component.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{03_causal/figures/causal_suite.pdf}
+  \caption{Damage $\Delta\ell(\cK, G)$ of each edit on the tasks that some model solves and on \code{text}$(1024)$ (columns), for $\psi = 0.1$ and $\psi = 0.25$ (rows): mean (dot) and range (bar) over the models that solve the task. Beside the group each edit targets, the mean (hollow dot) and range (thin bar) of its control $C_\cK(G)$. Dashed, the mean of $G_\mathrm{all}$.}
+  \label{fig:causal-suite}
+\end{figure}

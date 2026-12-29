@@ -1,0 +1,15 @@
+# A single RoPE head trained on the attention for each pure task of `prop:pure-tasks`, with the geometric frequencies of a model and the arithmetic ones of `prop:harmonic-rope`.
+tasks: [shift, search, fixed_point]  # search with one searched symbol
+frequencies: [geometric, arithmetic]  # geometric: base^(-(f-1)/F); arithmetic: 2 pi (f - 1) / N, f = 1, ..., F
+N: 30  # context positions, T - 1
+V: 30  # symbols (for the fixed point, v_1, ..., v_N)
+shift: 5  # u_0 of the shift task: the answer is at position T - u_0
+d_h: 32  # head dimension: 16 planes (with N = 30, the floor(N / 2) + 1 arithmetic frequencies of `prop:harmonic-rope`)
+base: 10000  # RoPE base of the geometric frequencies
+init: 0.3  # standard deviation of the initial query and keys
+train: {steps: 3000, batch: 256, lr: 0.01, track: [0, 1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000, 1500, 2000, 3000]}  # Adam, cosine decay to zero; fresh contexts each step; b_h tracked at the steps of track
+n_track: 256  # tracking contexts for the trajectory of b_h
+n_test: 2000  # test contexts for the final measurements
+seeds: [0, 1, 2, 3, 4]
+check_tolerance: 1.0e-8
+smoke: {train: {steps: 40, batch: 32, lr: 0.01, track: [0, 20, 40]}, n_track: 32, n_test: 64, seeds: [0]}

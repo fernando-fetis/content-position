@@ -1,0 +1,155 @@
+\section{Removal of the Rotation}
+\label{sec:app-removal}
+
+\subsection{Motivation}
+\label{sec:app-motivation}
+
+\textbf{Compression of the KV cache.} MLA \citep{deepseek2024v2} factors $W_K = W_\mathrm{up} W_\mathrm{down}$, with $W_\mathrm{down} \in \cM_{d_c, d_\mathrm{model}}(\RR)$ shared by the heads of a layer, $W_\mathrm{up} \in \cM_{d_h, d_c}(\RR)$ specific to each head and $d_c$ much smaller than the total dimension of the keys and values of the layer. Without a positional encoding, $\inner{q}{k(x_j)} = \inner{W_\mathrm{up}^\top q}{W_\mathrm{down} x_j}$, so it suffices to compute $W_\mathrm{up}^\top q$ once per query and the keys are never rebuilt. With RoPE, let $\Omega_u \in \cM_{d_h}(\RR)$ be the matrix that rotates each plane $f$ by the angle $u \theta_f$. Then
+\begin{equation*}
+  \inner{\Omega_T q}{\Omega_j k(x_j)} = \inner{W_\mathrm{up}^\top \Omega_{T-j} q}{W_\mathrm{down} x_j},
+\end{equation*}
+and the vector that multiplies the latent depends on the position $j$ of the key, which costs as much as rebuilding all the keys. In a plane without rotation, the block of $\Omega_{T-j}$ is the identity and its part of the logit is absorbed as before. Hence partial RoPE, in which a few coordinates rotate and are stored without compression. By itself, removing the rotation does not shrink the cache: the fraction of rotating planes is not a compression rate, and we measure neither memory nor speed.
+
+\textbf{Long contexts.} Models with RoPE degrade in contexts longer than those of training \citep{press2022train}, where the slow planes reach angles that the model never saw. The logit of a layer without rotation does not depend on the distance, so it can retrieve a distant token as well as a close one. Here the question is which heads or layers can lose the rotation with the least harm. Instead of removing it, AdaRoPE \citep{wang2026adarope} learns the frequencies of each head.
+
+\subsection{Cost}
+\label{sec:app-removal-cost}
+
+\begin{proposition}[cost of removing the rotation]
+  \label{prop:removal-cost}
+  Let $\cU \subseteq [F]$ be a set of planes that lose their rotation and $A^\cU := \frac{1}{\sqrt{d_h}} \sum_{f \in \cU} A^f$. The new counterfactual matrix is
+  \begin{equation*}
+    \tilde{A}_{ij} := A_{ij} - A^\cU_{ij} + \frac{1}{\sqrt{d_h}} \sum_{f \in \cU} \Real[w_i^f].
+  \end{equation*}
+  Let $C(\cU) := \EE_{i,j}[(A_{ij} - \tilde{A}_{ij})^2]$ and, for each plane $f$, $\chi_i^f := \Real[w_i^f (\tilde{\zeta}^f - 1)]$, with $\chi_i := \frac{1}{\sqrt{d_h}} \sum_{f \in \cU} \chi_i^f$. Then:
+  \begin{enumerate}
+    \item \textbf{Decomposition.} $C(\cU) = d(A^\cU, \cS)^2 + \EE_i[\chi_i^2]$.
+    \item \textbf{One plane.} If $\cU = \{f\}$, then $d(A^\cU, \cS)^2 = \frac{1}{d_h} d(A^f, \cS)^2$ and $\EE_i[\chi_i^2] \leq \frac{1}{d_h} \EE_i[\abs{w_i^f}^2] ((T-1)\theta_f)^2$.
+    \item \textbf{Several planes.} Let $\Gamma \in \cM_F(\RR)$ be the symmetric matrix with entries
+    \begin{equation*}
+      \Gamma_{fg} := \frac{1}{d_h} \bigl(\Cov_j(p_j^f, p_j^g) + \Cov_{i,j}(\epsilon_{ij}^f, \epsilon_{ij}^g) + \EE_i[\chi_i^f \chi_i^g]\bigr), \quad f, g \in [F].
+    \end{equation*}
+    Then $C(\cU) = \sum_{f, g \in \cU} \Gamma_{fg}$ for all $\cU \subseteq [F]$, and $\Gamma_{ff} = C(\{f\})$.
+  \end{enumerate}
+\end{proposition}
+
+Both terms of item 2 are small in the slowest planes, which is why p-RoPE \citep{barbero2025round} removes their rotation. However, $\chi$ is not negligible against the first term: in a slow plane both have the same order, and with isotropic symbolic factors $\EE_i[(\chi_i^f)^2]$ is almost three times $d(A^f, \cS)^2$; in a fast plane, $\chi_i^f \approx -\Real[w_i^f]$. Item 3 shows that choosing the planes is a quadratic problem. The PSI rule neglects its cross terms and $\chi$. Neglecting only the cross terms gives the diagonal $\Gamma_{ff}$, the exact cost of each plane alone, which is also computed in closed form.
+
+\subsection{Evaluation}
+\label{sec:app-edit-evaluation}
+
+\cref{tab:rules} defines the rules. A KV head is scored by the sum of the scores of its query heads, except in the rule based on $P_h$, which takes the largest $P_h$ of its non-sink query heads. In the planes of $\cU$, the query and the keys lose their rotation, in all layers and KV heads at once.
+\begin{itemize}
+  \item \textbf{Calibration.} 16 windows of 1024 tokens of the first half of the test set of WikiText-2 \citep{merity2016pointer}, with 16 queries per window. The norms are averaged over all the tokens, and EliteKV over all the pairs of query and key. The long calibrations use 16 windows of 4096 tokens or 4 of 16000.
+  \item \textbf{Loss.} The increase of the mean negative log-likelihood of the next token (nats per token) relative to the intact model, on 16 windows of 1024 or 4096 tokens of the second half of the test set of WikiText-2 or of \code{code}, the source of 20 modules of the Python 3.12 standard library. Two rules are compared by the mean difference of their increases, paired by window, with a 95\% BCa bootstrap interval \citep{efron1987better}.
+  \item \textbf{Tasks.} The change of the log-likelihood of the answer relative to the intact model, on the tasks that the latter solves (with an accuracy of at least 0.9), with one quarter of the planes rotated.
+\end{itemize}
+
+\begin{table}[!htbp]
+  \caption{Rules for the selection of planes. Each one keeps, in each KV head, the rotation of the planes with the largest score.}
+  \label{tab:rules}
+  \vskip 0.1in
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{@{}p{0.2\textwidth}p{0.42\textwidth}p{0.3\textwidth}@{}}
+    \toprule
+    Rule & Score of the plane $f$ & Relation to the cost \\
+    \midrule
+    PSI & $d(A^f, \cS)^2 = \Var_j(p_j^f) + \Var_{i,j}(\epsilon_{ij}^f)$ & First term with $\cU = \{f\}$ \\
+    PSI, 4096 and 16000 & The same, in the long calibrations & The same, in longer contexts \\
+    Bound & $\EE_i[\abs{w_i^f}^2] \sigma_{\zeta,f}^2$ & Its bound (\cref{prop:behavior-bounds}, item 1) \\
+    EliteKV \citep{zhou2025elitekv} & Place in a greedy order: each step adds the plane that, rotating with those already added, leaves the logits closest in $L^1$ norm to those of full RoPE & Cost of the set, with cross terms and $\chi$, in $L^1$ \\
+    Norms (MHA2MLA, \citealt{ji2025towards}) & Mean norm of the unrotated query of the plane times that of its keys & About the root of the budget, without the factor $\sigma_{\zeta,f}^2$ \\
+    KL (MHA2MLA-VLM, \citealt{fan2026mha2mlavlm}) & KL divergence of the attention from the one obtained when the plane is set to zero & Change of the attention, which also counts the symbolic component \\
+    Fastest planes (p-RoPE, \citealt{barbero2025round}) & $\theta_f$ & Only the frequency \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Selection of Planes}
+\label{sec:app-plane-selection}
+
+\textbf{Loss and tasks.} \cref{fig:rule-loss,fig:rule-tasks} show the loss and the tasks at one quarter of the planes. The bound orders the planes almost as the PSI rule and loses similar amounts. On \code{category}$(4096)$, the PSI rule also loses much less than the norms and the KL criterion in six of the seven models (all but \code{Qwen2.5-0.5B}), but on \code{category}$(16384)$ only in \code{Llama-3.2-3B} and \code{Llama-3.1-8B}: in the other five it loses more than the KL criterion. Within each family, the models with 32 planes per head, \code{Qwen2.5-0.5B} and \code{Llama-3.2-1B}, are the most harmed on \code{category}$(4096)$. With a quarter of the planes they keep fewer rotated planes, and the rule removes twice the variance that depends on the position.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{04_planes/figures/models.pdf}
+  \caption{Increase of the loss when the rotation is kept in one quarter of the planes of each KV head, on WikiText-2 at 1024 (a) and 4096 tokens (b), in logarithmic scale, with one column of points per model and one point per rule. The legend names the PSI rule by its score, the variance that depends on the position (the positional dependence of the main text). Hollow, the same rule calibrated at 4096 and 16000 tokens.}
+  \label{fig:rule-loss}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.7]{04_planes/figures/tasks.pdf}
+  \caption{Change of the log-likelihood of the answer, in nats, when the rotation is kept in one quarter of the planes according to each rule (rows), by task (panels) and model (columns). Top, the accuracy of the intact model.}
+  \label{fig:rule-tasks}
+\end{figure}
+
+\textbf{Predicted cost.} \cref{fig:cost-loss} extends \cref{fig:decomposition}b to all the rules, model by model and with the costs in absolute scale.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{04_planes/figures/cost_loss.pdf}
+  \caption{Increase of the loss (nats per token) against the predicted cost of each selection on WikiText-2 at 1024 tokens, the calibration length, with one panel per model and logarithmic axes. The color is the rule and the shape is the fraction of planes that keep their rotation. In the corner of each panel, the Spearman correlation.}
+  \label{fig:cost-loss}
+\end{figure}
+
+\textbf{Slow planes.} As predicted, the norms keep mostly planes with $\sigma_{\zeta,f}^2 < \frac{1}{2}$, whose phase barely varies with the position, and their disadvantage shrinks at 4096 tokens in the seven models on WikiText-2 and in five of them on code, when those planes gain room for the position (\cref{fig:slow-planes}). Between models, however, the disadvantage does not grow with the fraction of these planes, contrary to what the prediction suggests.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{04_planes/figures/sigma_zeta2_planes.pdf}
+  \caption{(a) Fraction of planes with $\sigma_{\zeta,f}^2 < \frac{1}{2}$ at 1024 tokens among those kept by each rule at one quarter of the planes, one point per model. (b, c) Quotient between the losses of the norms and of the PSI rule at one quarter of the planes, in logarithmic scale, on WikiText-2 (b) and code (c), against the fraction of the planes kept by the norms with $\sigma_{\zeta,f}^2 < \frac{1}{2}$ at the same length: one arrow per model, from 1024 tokens (dot) to 4096 (tip).}
+  \label{fig:slow-planes}
+\end{figure}
+
+\textbf{Transport of the calibration.} The score transported to $T_2$ tokens is the budget of each plane at 1024 tokens (the score of the bound divided by the mean of $\sigma_{\zeta,f}^2$ over its queries) times half the mean of $\sigma_{\zeta,f}^2$ over the queries of a window of $T_2$ tokens, which depends only on $\theta_f$ and $T_2$. \cref{fig:transport} compares the planes it selects with those of a long calibration.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{04_planes/figures/transport.pdf}
+  \caption{Fraction of the planes chosen by the long calibration, at one quarter of the planes, that the score of 1024 tokens also chooses, without transport (hollow) and transported to that length (filled), by model, at 4096 (a) and 16000 tokens (b).}
+  \label{fig:transport}
+\end{figure}
+
+\textbf{Predicted cost on the tasks.} At one quarter of the planes, the predicted cost also orders the change of the log-likelihood of the answer in the seven models, including on \code{category}$(16384)$ if it is computed with the score transported to that length.
+
+\textbf{Allocation.} The allocation per layer is greedy: at each step, the layer whose next plane adds the most score over its KV heads receives one more rotated plane in each of them, starting from one. Since this gain decreases with each plane, the greedy allocation has the smallest predicted cost. Relative to the same fraction in every KV head, the global allocation reduces the predicted cost to between 0.40 and 0.77 times its value, and the one per layer to between 0.49 and 0.95 times (\cref{fig:allocation}). This reduction holds by construction; the reduction of the loss reported in \cref{sec:plane-selection} does not. With one quarter of the planes, the allocations lose less than the PSI rule and than EliteKV in between 19 and 24 of the 28 settings.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.72]{04_planes/figures/allocation.pdf}
+  \caption{Predicted cost of keeping the same number of rotated planes with the allocation per layer (a) and the global one (b), relative to that of the rule with the same fraction in each KV head, as a function of the fraction, one line per model. Dashed, the quotient 1.}
+  \label{fig:allocation}
+\end{figure}
+
+\subsection{Fine-Tuning}
+\label{sec:app-finetune}
+
+We train the whole model under partial RoPE with one quarter of the planes of each KV head fixed by a rule: in \code{Qwen2.5-0.5B}, the PSI rule, the norms, the KL criterion and the fastest planes; in \code{Qwen2.5-1.5B}, the PSI rule, its long calibrations and the norms. The intact model, with full RoPE, is trained on the same tokens. In the planes without rotation, the rotated query and key receive the inverse rotation of their position, which reproduces the exact edit within $10^{-4}$ nats per token before training.
+
+\textbf{Training.} AdamW \citep{loshchilov2019decoupled} on all the parameters, with maximum learning rate $5 \cdot 10^{-5}$, linear warmup over 2\% of the steps and cosine decay to a tenth of it, momentum coefficients 0.9 and 0.95, weight decay of 0.1 only on the matrices, gradient clipping at norm 1 and autocast to bfloat16 in PyTorch \citep{paszke2019pytorch}. The batches have 32 sequences of 2048 tokens from the first 50 million tokens of the sample-10BT subset of FineWeb-Edu \citep{penedo2024fineweb}, in the same order in all runs.
+
+\textbf{Evaluation.} The gap of a run is its loss minus that of the intact model fine-tuned on the same tokens, after 0, 4.98, 12.5, 25.0 and 49.9 million tokens. The gaps shrink mostly in the first 5 million tokens, except on code in \code{Qwen2.5-1.5B}. Those of the norms, the KL criterion and the fastest planes stay above that of the PSI rule in every evaluation, corpus and length, with every interval of the difference above 0, and the long calibrations stay close to it (\cref{fig:finetune}).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.64]{05_finetune/figures/finetune.pdf}
+  \caption{Partial RoPE with fine-tuning in \code{Qwen2.5-0.5B} (top) and \code{Qwen2.5-1.5B} (bottom), as a function of the fine-tuning tokens: gap of each run, in a logarithmic scale common to all panels, on WikiText-2 at 1024 (a) and 4096 tokens (b) and on code at 1024 tokens (c).}
+  \label{fig:finetune}
+\end{figure}
+
+\subsection{Heads and Layers}
+\label{sec:app-heads-layers}
+
+The PSI rule removes the rotation of one quarter or one half of the KV heads, or of one quarter of the layers, those with the smallest $d(A, \cS)^2$ summed over their query heads in the calibration of 1024 tokens. For KV heads, it is compared with the smallest $P_h$, the largest variance and three random draws. For layers, it is compared with one layer in four (the pattern of hybrid models), the first layers, the last layers and three random draws. We also remove the rotation of each layer alone.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[scale=0.66]{04_planes/figures/nope.pdf}
+  \caption{Increase of the loss on WikiText-2 at 1024 tokens when the rotation is removed from one quarter (a) or one half (b) of the KV heads, or from one quarter of the layers (c), chosen by each rule, with one column per model and the range of the three draws for the random choice.}
+  \label{fig:heads-layers}
+\end{figure}
+
+\cref{fig:heads-layers} shows the results. For KV heads, the PSI rule loses less than the random draws and than the largest variance in every model, corpus, length and fraction, with every interval of the difference below 0 except two. At one quarter of the KV heads, the PSI rule loses little log-likelihood on the tasks, except on \code{category} in the two smallest models. With the summed variance of what a plan removes as its predicted cost, the cost orders the plans of KV heads as the loss does in the seven models ($\rho_\mathrm{S}$ between 0.80 and 0.98), and those of layers in all but \code{Qwen2.5-3B} and \code{Qwen2.5-7B}, where the prediction fails. Choosing KV heads by $P_h$ loses much more only in the Llama models, the only ones with KV heads formed only by sinks, which that rule removes first.

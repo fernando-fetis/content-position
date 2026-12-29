@@ -1,0 +1,5 @@
+use Cwd 'abs_path';
+ensure_path('BIBINPUTS', abs_path('..'));
+$pdf_mode = 1;
+$aux_dir = 'build';
+$out_dir = '.';
